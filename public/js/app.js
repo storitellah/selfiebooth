@@ -4,6 +4,7 @@ import { getPrinterStatus, listPrinters, configurePrinter, printViaServer, print
 import { listCameras, openCamera, describeCamera, captureStill, isProCamera } from './camera.js';
 import { SUPPORT } from './config.js';
 import { STICKERS, placeStickers, drawStickers, stickerIcon } from './stickers.js';
+import { FRAMES, loadFrame, drawFrame } from './frames.js';
 import { isMobile, releaseCanvas, canShareFiles, openDialog, closeDialog } from './device.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +14,7 @@ const FRAME_ASPECT = stripLayout().aspect;
 // ---------------------------------------------------------------------------
 // Settings (remembered per browser; everything works without storage too)
 
-const DEFAULT_SETTINGS = { look: 'natural', backdrop: 'black', tilt: false, postage: false, stampShape: 'portrait', stickers: [], autoPrint: true, copies: 1, mirror: true, cameraId: null, eyeline: 'auto' };
+const DEFAULT_SETTINGS = { look: 'natural', backdrop: 'black', tilt: false, postage: false, stampShape: 'portrait', stickers: [], frame: null, autoPrint: true, copies: 1, mirror: true, cameraId: null, eyeline: 'auto' };
 const settings = { ...DEFAULT_SETTINGS };
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('selfiestudio') || '{}'));
@@ -167,6 +168,7 @@ function renderLoop() {
     const t0 = performance.now();
     drawVideo(pctx, preview.width, preview.height);
     applyLook(pctx, preview.width, preview.height, getLook(settings.look), { seed: 9 });
+    if (state.frameImg) drawFrame(pctx, state.frameImg, previewStickerArea());
     if (settings.stickers.length) {
       // Show stickers exactly where they'll land on the next photo.
       const next = state.busy ? Math.min(state.shots.length, SHOTS - 1) : 0;
@@ -192,6 +194,47 @@ function previewStickerArea() {
   const { aspect } = stampGeometry(settings.stampShape, slot.w, slot.h, hasBand);
   const c = coverCrop(w, h, aspect);
   return { x: c.sx, y: c.sy, w: c.sw, h: c.sh };
+}
+
+// ---------------------------------------------------------------------------
+// Hand-drawn sketch frames around each photo
+
+async function selectFrame(id) {
+  settings.frame = id;
+  persist();
+  state.frameImg = await loadFrame(id);
+  for (const b of document.querySelectorAll('[data-frame]')) b.setAttribute('aria-checked', String((b.dataset.frame || null) === (id || null)));
+  if ($('reviewFrame')) $('reviewFrame').value = id || '';
+  refreshStripPreview();
+}
+
+function buildFramePicker() {
+  const wrap = $('framePicker');
+  wrap.innerHTML = '';
+  for (const f of [{ id: '', name: 'No frame' }, ...FRAMES]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'frame-btn';
+    b.dataset.frame = f.id;
+    b.setAttribute('role', 'radio');
+    b.title = f.name;
+    b.setAttribute('aria-label', f.name);
+    if (f.src) {
+      const img = document.createElement('img');
+      img.src = f.src;
+      img.alt = '';
+      b.append(img);
+    } else {
+      b.append(document.createTextNode('none'));
+    }
+    b.onclick = () => selectFrame(f.id || null);
+    wrap.append(b);
+  }
+  const sel = $('reviewFrame');
+  sel.innerHTML = '';
+  sel.append(new Option('none', ''));
+  for (const f of FRAMES) sel.append(new Option(f.name.toLowerCase(), f.id));
+  selectFrame(settings.frame || null);
 }
 
 // ---------------------------------------------------------------------------
@@ -362,6 +405,7 @@ function stripOptions(overrides = {}) {
     stampText: settings.stampText,
     stampValues: parseStampValues(settings.stampValues),
     stickers: settings.stickers,
+    frameImage: state.frameImg,
     stamp: formatStamp(state.takenAt || new Date()),
     ...overrides,
   };
@@ -657,6 +701,7 @@ function syncReviewSelects() {
   look.value = settings.look;
   $('reviewBackdrop').value = settings.backdrop;
   $('reviewTilt').checked = settings.tilt;
+  $('reviewFrame').value = settings.frame || '';
   $('reviewPostage').checked = settings.postage;
   $('reviewShape').value = settings.stampShape;
   $('reviewStampText').value = settings.stampText;
@@ -668,6 +713,7 @@ async function restyleFromReview() {
   selectLook($('reviewLook').value);
   selectBackdrop($('reviewBackdrop').value);
   settings.tilt = $('reviewTilt').checked;
+  await selectFrame($('reviewFrame').value || null);
   $('tilt').checked = settings.tilt;
   settings.postage = $('reviewPostage').checked;
   $('postage').checked = settings.postage;
@@ -1022,6 +1068,7 @@ function init() {
     settings.stickers = [];
     stickersChanged();
   };
+  buildFramePicker();
   bindCheck('tilt', 'tilt', refreshStripPreview);
   bindCheck('postage', 'postage', () => {
     syncStampUi();
@@ -1096,6 +1143,7 @@ function init() {
   $('reviewLook').onchange = restyleFromReview;
   $('reviewBackdrop').onchange = restyleFromReview;
   $('reviewTilt').onchange = restyleFromReview;
+  $('reviewFrame').onchange = restyleFromReview;
   $('reviewPostage').onchange = restyleFromReview;
   $('reviewShape').onchange = restyleFromReview;
   let captionTimer;

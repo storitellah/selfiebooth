@@ -7,6 +7,7 @@
 import { applyLook } from './filters.js';
 import { releaseCanvas } from './device.js';
 import { placeStickers, drawStickers } from './stickers.js';
+import { drawFrame } from './frames.js';
 
 export const STRIP_IN = { w: 2, h: 6 };
 export const SHEET_IN = { w: 4, h: 6 };
@@ -328,7 +329,7 @@ function fitFont(ctx, text, maxW, size, font, weight = '') {
  */
 export function renderStrip(
   shots,
-  { look, backdrop = 'black', caption = '', stamp = '', dpi = DOWNLOAD_DPI, tilt = false, postage = false, stampShape = 'portrait', stampText = '', stampValues = [], stickers = [], placeholder = true } = {},
+  { look, backdrop = 'black', caption = '', stamp = '', dpi = DOWNLOAD_DPI, tilt = false, postage = false, stampShape = 'portrait', stampText = '', stampValues = [], stickers = [], frameImage = null, placeholder = true } = {},
 ) {
   const L = stripLayout(dpi);
   const bd = BACKDROPS[backdrop] || BACKDROPS.black;
@@ -361,6 +362,7 @@ export function renderStrip(
       const c = coverCrop(sw, sh, r.w / r.h);
       fctx.drawImage(shot, c.sx, c.sy, c.sw, c.sh, 0, 0, r.w, r.h);
       applyLook(fctx, r.w, r.h, look, { seed: 101 + i });
+      if (frameImage) drawFrame(fctx, frameImage, stickerArea(r.w, r.h));
       if (stickers.length) drawStickers(fctx, placeStickers(stickers, stickerArea(r.w, r.h), i));
       img = frame;
     } else if (!placeholder) {

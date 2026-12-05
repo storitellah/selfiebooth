@@ -197,6 +197,8 @@
             <div class="panel-section" data-panel="strip" role="tabpanel" hidden>
               <h2>Strip style</h2>
               <div class="backdrops" id="backdrops" role="radiogroup" aria-label="Strip background colour"></div>
+              <p class="field-label">sketch frame <span class="hand-note">hand-drawn ✎</span></p>
+              <div class="frame-picker" id="framePicker" role="radiogroup" aria-label="Sketch frame around each photo"></div>
               <label class="row switch"><input id="tilt" type="checkbox" /><span></span> tilt photos like snapshots</label>
               <label class="row switch"><input id="postage" type="checkbox" /><span></span> vintage postage stamps</label>
               <div id="stampOptions" class="stamp-options" hidden>
@@ -314,6 +316,7 @@
             <div class="review-looks">
               <label>look <select id="reviewLook"></select></label>
               <label>background <select id="reviewBackdrop"></select></label>
+              <label>frame <select id="reviewFrame"></select></label>
               <label class="row"><input id="reviewTilt" type="checkbox" /> tilt</label>
               <label class="row"><input id="reviewPostage" type="checkbox" /> stamps</label>
               <label id="reviewShapeWrap">shape <select id="reviewShape"><option value="portrait">portrait</option><option value="square">square</option></select></label>

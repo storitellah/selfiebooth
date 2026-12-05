@@ -2262,3 +2262,44 @@ body.dialog-fallback-open::after {
 /* Install app: shown only where the browser can install or add the app */
 .install-app { display: none; }
 .can-install .install-app { display: inline; }
+
+/* Sketch frame picker */
+.field-label {
+  margin: 14px 0 8px;
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+.frame-picker {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.frame-btn {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: 5px;
+  border: 2px dashed rgba(29, 27, 25, 0.35);
+  border-radius: 10px 8px 10px 7px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.frame-btn {
+  position: relative;
+  overflow: hidden;
+}
+.frame-btn img {
+  position: absolute;
+  inset: 5px;
+  width: calc(100% - 10px);
+  height: calc(100% - 10px);
+  object-fit: contain;
+}
+.frame-btn[aria-checked='true'] {
+  border: 2.5px solid var(--ink);
+  background: #fff6c9;
+  box-shadow: 2px 2px 0 var(--ink);
+  color: var(--ink);
+}
