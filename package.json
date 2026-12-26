@@ -1,7 +1,7 @@
 {
   "name": "selfiebooth",
   "version": "1.0.0",
-  "description": "Selfie Studio by Storitellah: vintage photo booth with 4-shot photo strips, light-focused filters, high-res JPG downloads and automatic 4x6 printing to Wi-Fi printers.",
+  "description": "Selfie Studio by Storitellah: a free browser photo booth with 54 templates, photo strips and cards, mini zines, saved projects and automatic 4x6 printing to Wi-Fi printers.",
   "type": "module",
   "main": "server.js",
   "scripts": {

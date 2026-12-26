@@ -1,8 +1,9 @@
-// Strip + 4x6 sheet geometry and rendering.
+// Card formats (strips, grids, postcards, film) and the 4x6 print sheet.
 //
-//  Download:  one 2" x 6" strip (four frames) at 600 DPI  → 1200 x 3600 px JPG
-//  Print:     4" x 6" portrait sheet with two identical strips side by side,
-//             so one cut down the long centre line gives two 2" x 6" strips.
+//  Strips:  2" x 6" at 600 DPI → 1200 x 3600 px. Two print side by side on a
+//           4" x 6" sheet with a perforation down the middle to cut along.
+//  Cards:   4" x 6" (grid, six-pack, portrait) print one per sheet.
+//  Film:    6" x 4" landscape; turned upright to print on a 4" x 6" sheet.
 
 import { applyLook } from './filters.js';
 import { releaseCanvas } from './device.js';
@@ -15,27 +16,73 @@ export const SHOTS = 4;
 export const DOWNLOAD_DPI = 600;
 export const PRINT_DPI = 300;
 
+/**
+ * Every card the booth can make. `grid` is columns x rows of photos; sizes
+ * are in inches. Margins, gaps and the footer are in inches too.
+ */
+export const FORMATS = {
+  classic: { id: 'classic', name: 'Classic strip', note: '4 poses · 2×6', shots: 4, size: { w: 2, h: 6 }, perSheet: 2, cols: 1, rows: 4, margin: 0.11, gap: 0.08, footer: 0.55 },
+  trio: { id: 'trio', name: 'Trio strip', note: '3 poses · 2×6', shots: 3, size: { w: 2, h: 6 }, perSheet: 2, cols: 1, rows: 3, margin: 0.11, gap: 0.09, footer: 0.6 },
+  grid: { id: 'grid', name: 'Grid card', note: '4 poses · 4×6', shots: 4, size: { w: 4, h: 6 }, perSheet: 1, cols: 2, rows: 2, margin: 0.18, gap: 0.12, footer: 0.85 },
+  six: { id: 'six', name: 'Six-pack', note: '6 poses · 4×6', shots: 6, size: { w: 4, h: 6 }, perSheet: 1, cols: 2, rows: 3, margin: 0.16, gap: 0.1, footer: 0.7 },
+  portrait: { id: 'portrait', name: 'Portrait card', note: '1 pose · 4×6', shots: 1, size: { w: 4, h: 6 }, perSheet: 1, cols: 1, rows: 1, margin: 0.22, gap: 0, footer: 1.05 },
+  film: { id: 'film', name: 'Film strip', note: '3 poses · 6×4', shots: 3, size: { w: 6, h: 4 }, perSheet: 1, cols: 3, rows: 1, margin: 0.16, gap: 0.1, footer: 0.55, sprockets: 0.34 },
+};
+export const FORMAT_LIST = Object.values(FORMATS);
+export const getFormat = (id) => FORMATS[id] || FORMATS.classic;
+
 export const BACKDROPS = {
-  black: { id: 'black', label: 'Black', paper: '#0b0b0c', ink: '#f3ead7', subInk: 'rgba(243,234,215,0.62)', cutMark: '#9a9a9a', texture: 0 },
+  black: { id: 'black', label: 'Black', paper: '#0b0b0c', ink: '#f3ead7', subInk: 'rgba(243,234,215,0.62)', cutMark: '#9a9a9a', texture: 0, dark: true },
   vintage: { id: 'vintage', label: 'Vintage', paper: '#ecdfc3', ink: '#3b2a1c', subInk: 'rgba(59,42,28,0.62)', cutMark: '#a8957a', texture: 1 },
   white: { id: 'white', label: 'White', paper: '#ffffff', ink: '#141414', subInk: 'rgba(20,20,20,0.55)', cutMark: '#c8c8c8', texture: 0 },
+  blush: { id: 'blush', label: 'Blush', paper: '#f7d9dc', ink: '#5a2632', subInk: 'rgba(90,38,50,0.6)', cutMark: '#c99aa2', texture: 0 },
+  butter: { id: 'butter', label: 'Butter', paper: '#fbe9a6', ink: '#4a3a10', subInk: 'rgba(74,58,16,0.6)', cutMark: '#c9b46c', texture: 0 },
+  mint: { id: 'mint', label: 'Mint', paper: '#cfeadb', ink: '#1f4a37', subInk: 'rgba(31,74,55,0.6)', cutMark: '#8fbca5', texture: 0 },
+  sky: { id: 'sky', label: 'Sky', paper: '#cfe6f5', ink: '#1d3a57', subInk: 'rgba(29,58,87,0.6)', cutMark: '#8fb2cc', texture: 0 },
+  kraft: { id: 'kraft', label: 'Kraft', paper: '#c9a273', ink: '#2e1f10', subInk: 'rgba(46,31,16,0.65)', cutMark: '#8d6c45', texture: 1 },
+  cherry: { id: 'cherry', label: 'Cherry', paper: '#b3262d', ink: '#fff1e2', subInk: 'rgba(255,241,226,0.7)', cutMark: '#e58a8e', texture: 0, dark: true },
+  navy: { id: 'navy', label: 'Navy', paper: '#1c2a44', ink: '#f2e6c9', subInk: 'rgba(242,230,201,0.65)', cutMark: '#6f7d99', texture: 0, dark: true },
+  forest: { id: 'forest', label: 'Forest', paper: '#23412f', ink: '#efe6cc', subInk: 'rgba(239,230,204,0.65)', cutMark: '#6d8a76', texture: 0, dark: true },
+  lilac: { id: 'lilac', label: 'Lilac', paper: '#ddd2f0', ink: '#3b2a5c', subInk: 'rgba(59,42,92,0.6)', cutMark: '#a497c2', texture: 0 },
 };
+export const getBackdrop = (id) => BACKDROPS[id] || BACKDROPS.black;
 
-/** Pixel rectangles for a strip at the given DPI. */
-export function stripLayout(dpi = DOWNLOAD_DPI) {
-  const W = Math.round(STRIP_IN.w * dpi);
-  const H = Math.round(STRIP_IN.h * dpi);
-  const margin = Math.round(0.11 * dpi);
-  const gap = Math.round(0.08 * dpi);
-  const minFooter = Math.round(0.55 * dpi);
-  const photoW = W - margin * 2;
-  const photoH = Math.floor((H - margin - minFooter - gap * (SHOTS - 1)) / SHOTS);
+/** Pixel rectangles for a card of the given format at the given DPI. */
+export function cardLayout(format = 'classic', dpi = DOWNLOAD_DPI) {
+  const F = typeof format === 'string' ? getFormat(format) : format;
+  const W = Math.round(F.size.w * dpi);
+  const H = Math.round(F.size.h * dpi);
+  const margin = Math.round(F.margin * dpi);
+  const gap = Math.round(F.gap * dpi);
+  const band = F.sprockets ? Math.round(F.sprockets * dpi) : 0;
+  const minFooter = Math.round(F.footer * dpi);
+  const top = band ? band : margin;
+  const bottomBand = band;
+  const photoW = Math.floor((W - margin * 2 - gap * (F.cols - 1)) / F.cols);
+  const photoH = Math.floor((H - top - minFooter - bottomBand - gap * (F.rows - 1)) / F.rows);
+  const usedW = photoW * F.cols + gap * (F.cols - 1);
+  const x0 = Math.round((W - usedW) / 2);
   const frames = [];
-  for (let i = 0; i < SHOTS; i++) {
-    frames.push({ x: margin, y: margin + i * (photoH + gap), w: photoW, h: photoH });
+  for (let r = 0; r < F.rows; r++) {
+    for (let c = 0; c < F.cols; c++) frames.push({ x: x0 + c * (photoW + gap), y: top + r * (photoH + gap), w: photoW, h: photoH });
   }
-  const footerTop = margin + SHOTS * photoH + (SHOTS - 1) * gap;
-  return { W, H, margin, gap, frames, footer: { x: 0, y: footerTop, w: W, h: H - footerTop }, aspect: photoW / photoH };
+  const footerTop = top + F.rows * photoH + (F.rows - 1) * gap;
+  return {
+    W,
+    H,
+    margin,
+    gap,
+    frames,
+    format: F,
+    sprockets: band ? { h: band, top: 0, bottom: H - band } : null,
+    footer: { x: 0, y: footerTop, w: W, h: H - footerTop - bottomBand },
+    aspect: photoW / photoH,
+  };
+}
+
+/** The classic 2x6 strip (kept for callers that only deal with strips). */
+export function stripLayout(dpi = DOWNLOAD_DPI) {
+  return cardLayout('classic', dpi);
 }
 
 /** Where each strip lands on the 4x6 sheet, and where to cut. */
@@ -59,6 +106,23 @@ export function sheetLayout(dpi = PRINT_DPI, paper = SHEET_IN) {
     ],
     cutX: half,
   };
+}
+
+/**
+ * Where a single card lands on the print sheet: scaled to fit, centred,
+ * and turned upright (`rotate`) when the card is landscape.
+ */
+export function cardOnSheet(format, dpi = PRINT_DPI, paper = SHEET_IN) {
+  const F = typeof format === 'string' ? getFormat(format) : format;
+  const W = Math.round(paper.w * dpi);
+  const H = Math.round(paper.h * dpi);
+  const rotate = F.size.w > F.size.h;
+  const cw = rotate ? F.size.h : F.size.w;
+  const ch = rotate ? F.size.w : F.size.h;
+  const k = Math.min(W / cw, H / ch);
+  const w = cw * k;
+  const h = ch * k;
+  return { W, H, rotate, x: (W - w) / 2, y: (H - h) / 2, w, h };
 }
 
 /** Paper size in inches from millimetres (as reported by the printer). */
@@ -101,7 +165,7 @@ export function createCanvas(w, h) {
   return c;
 }
 
-function paperTexture(ctx, W, H, seed = 3) {
+export function paperTexture(ctx, W, H, seed = 3) {
   // Fibres + mottling + a gentle aged edge for the vintage backdrop.
   let s = seed;
   const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -128,8 +192,17 @@ export const FONTS = {
   stamp: '"DM Mono", "Courier New", monospace',
 };
 
+/** Caption typefaces a template can pick: [font-family, weight/style]. */
+export const CAPTION_FONTS = {
+  serif: { label: 'Serif', family: FONTS.caption, weight: 'italic 600' },
+  hand: { label: 'Handwritten', family: '"Caveat", "Bradley Hand", cursive', weight: '700', scale: 1.25 },
+  sans: { label: 'Rounded', family: '"Shantell Sans", "Comic Neue", sans-serif', weight: '700', scale: 0.9 },
+  mono: { label: 'Typewriter', family: FONTS.stamp, weight: '500', scale: 0.8 },
+  display: { label: 'Display', family: '"Fraunces", Georgia, serif', weight: '800', scale: 1, upper: true },
+};
+
 // Snapshot-style tilt for each of the four frames, in degrees.
-export const TILTS = [-2.4, 1.8, -1.5, 2.2];
+export const TILTS = [-2.4, 1.8, -1.5, 2.2, -1.9, 2.6];
 
 /**
  * Scale that keeps a frame rotated by `deg` inside its slot, letting it
@@ -308,7 +381,7 @@ export function formatStamp(date, locale) {
   return `${d} · ${t}`;
 }
 
-function fitFont(ctx, text, maxW, size, font, weight = '') {
+export function fitFont(ctx, text, maxW, size, font, weight = '') {
   let s = size;
   ctx.font = `${weight} ${s}px ${font}`;
   while (ctx.measureText(text).width > maxW && s > 8) {
@@ -318,26 +391,48 @@ function fitFont(ctx, text, maxW, size, font, weight = '') {
   return s;
 }
 
+/** Film-style sprocket holes along the top and bottom bands. */
+function drawSprockets(ctx, L, bd) {
+  const { h } = L.sprockets;
+  const holeW = h * 0.42;
+  const holeH = h * 0.5;
+  const pitch = h * 0.95;
+  ctx.save();
+  ctx.fillStyle = bd.dark ? 'rgba(255,255,255,0.86)' : 'rgba(0,0,0,0.78)';
+  for (const y0 of [L.sprockets.top, L.sprockets.bottom]) {
+    const y = y0 + (h - holeH) / 2;
+    for (let x = pitch * 0.35; x + holeW < L.W; x += pitch) {
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x, y, holeW, holeH, holeW * 0.22);
+      else ctx.rect(x, y, holeW, holeH);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
 /**
- * Render a full strip.
- * shots: array (≤4) of CanvasImageSource (raw captured frames), may contain nulls
- * opts: { look, backdrop, caption, stamp, dpi, tilt, postage, placeholder }
+ * Render a card (strip, grid, postcard or film strip).
+ * shots: array of CanvasImageSource (raw captured frames), may contain nulls
+ * opts: { format, look, backdrop, caption, captionFont, stamp, dpi, tilt,
+ *         postage, stampShape, stampText, stampValues, stickers, frameImage, placeholder }
  *   caption is printed only when non-empty; stamp is the date/time line;
  *   postage turns each photo into a perforated vintage postage stamp, shaped
  *   by stampShape ('portrait' | 'square') with optional stampText and
- *   stampValues (cycled across the four stamps).
+ *   stampValues (cycled across the stamps).
  */
-export function renderStrip(
+export function renderCard(
   shots,
-  { look, backdrop = 'black', caption = '', stamp = '', dpi = DOWNLOAD_DPI, tilt = false, postage = false, stampShape = 'portrait', stampText = '', stampValues = [], stickers = [], frameImage = null, placeholder = true } = {},
+  { format = 'classic', look, backdrop = 'black', caption = '', captionFont = 'serif', stamp = '', dpi = DOWNLOAD_DPI, tilt = false, postage = false, stampShape = 'portrait', stampText = '', stampValues = [], stickers = [], frameImage = null, placeholder = true } = {},
 ) {
-  const L = stripLayout(dpi);
-  const bd = BACKDROPS[backdrop] || BACKDROPS.black;
+  const L = cardLayout(format, dpi);
+  const bd = getBackdrop(backdrop);
   const canvas = createCanvas(L.W, L.H);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = bd.paper;
   ctx.fillRect(0, 0, L.W, L.H);
   if (bd.texture) paperTexture(ctx, L.W, L.H);
+  if (L.sprockets) drawSprockets(ctx, L, bd);
 
   const frame = createCanvas(L.frames[0].w, L.frames[0].h);
   const fctx = frame.getContext('2d', { willReadFrequently: true });
@@ -361,7 +456,7 @@ export function renderStrip(
       const sh = shot.videoHeight || shot.naturalHeight || shot.height;
       const c = coverCrop(sw, sh, r.w / r.h);
       fctx.drawImage(shot, c.sx, c.sy, c.sw, c.sh, 0, 0, r.w, r.h);
-      applyLook(fctx, r.w, r.h, look, { seed: 101 + i });
+      if (look) applyLook(fctx, r.w, r.h, look, { seed: 101 + i });
       if (frameImage) drawFrame(fctx, frameImage, stickerArea(r.w, r.h));
       if (stickers.length) drawStickers(fctx, placeStickers(stickers, stickerArea(r.w, r.h), i));
       img = frame;
@@ -373,6 +468,8 @@ export function renderStrip(
     ctx.translate(r.x + r.w / 2, r.y + r.h / 2);
     let w = r.w;
     let h = r.h;
+    const spillX = Math.max(L.margin * 0.55, L.gap * 0.45);
+    const spillY = L.gap * 0.45 || L.margin * 0.4;
     if (postage) {
       const label = String(stampText || '').trim().slice(0, 30);
       const value = stampValues.length ? String(stampValues[i % stampValues.length]).slice(0, 6) : '';
@@ -380,7 +477,7 @@ export function renderStrip(
       if (tilt) {
         const deg = TILTS[i % TILTS.length];
         ctx.rotate((deg * Math.PI) / 180);
-        const k = tiltScale(geo.W, geo.H, deg, (r.w - geo.W) / 2 + L.margin * 0.55, (r.h - geo.H) / 2 + L.gap * 0.45);
+        const k = tiltScale(geo.W, geo.H, deg, (r.w - geo.W) / 2 + spillX, (r.h - geo.H) / 2 + spillY);
         ctx.scale(k, k);
       }
       const art = postageStamp({
@@ -403,7 +500,7 @@ export function renderStrip(
     }
     if (tilt) {
       const deg = TILTS[i % TILTS.length];
-      const k = tiltScale(r.w, r.h, deg, L.margin * 0.55, L.gap * 0.45);
+      const k = tiltScale(r.w, r.h, deg, spillX, spillY);
       ctx.rotate((deg * Math.PI) / 180);
       ctx.scale(k, k);
       // A snapshot border with a soft shadow, like prints pinned to a board.
@@ -419,10 +516,10 @@ export function renderStrip(
     if (img) {
       ctx.drawImage(img, 0, 0, r.w, r.h, -w / 2, -h / 2, w, h);
     } else {
-      ctx.fillStyle = backdrop === 'white' ? '#ececec' : backdrop === 'vintage' ? 'rgba(59,42,28,0.12)' : '#1c1c1e';
+      ctx.fillStyle = bd.dark ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.08)';
       ctx.fillRect(-w / 2, -h / 2, w, h);
       ctx.fillStyle = bd.subInk;
-      ctx.font = `${Math.round(h * 0.22)}px ${FONTS.caption}`;
+      ctx.font = `${Math.round(Math.min(h, w) * 0.22)}px ${FONTS.caption}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(i + 1), 0, 0);
@@ -432,27 +529,36 @@ export function renderStrip(
 
   releaseCanvas(frame);
 
-  // Footer: optional caption, then the date & time the strip was taken.
+  // Footer: optional caption, then the date & time the card was taken.
   const f = L.footer;
   const cx = L.W / 2;
   const maxW = L.W - L.margin * 2.4;
-  const text = String(caption || '').trim().slice(0, 40);
+  const cf = CAPTION_FONTS[captionFont] || CAPTION_FONTS.serif;
+  let text = String(caption || '').trim().slice(0, 48);
+  if (cf.upper) text = text.toUpperCase();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const stampY = text ? f.y + f.h * 0.72 : f.y + f.h * 0.5;
+  const stampY = text ? f.y + f.h * 0.74 : f.y + f.h * 0.5;
+  // Footers on wide cards are short relative to their width; size from both.
+  const base = Math.min(f.h, L.W * 0.32);
   if (text) {
     ctx.fillStyle = bd.ink;
-    fitFont(ctx, text, maxW, Math.round(f.h * 0.3), FONTS.caption, 'italic 600');
+    fitFont(ctx, text, maxW, Math.round(base * 0.3 * (cf.scale || 1)), cf.family, cf.weight);
     ctx.fillText(text, cx, f.y + f.h * 0.4);
   }
   if (stamp) {
     ctx.fillStyle = text ? bd.subInk : bd.ink;
-    const ds = fitFont(ctx, stamp.toUpperCase(), maxW, Math.round(f.h * (text ? 0.12 : 0.15)), FONTS.stamp, '500');
+    const ds = fitFont(ctx, stamp.toUpperCase(), maxW, Math.round(base * (text ? 0.12 : 0.15)), FONTS.stamp, '500');
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(ds * 0.12)}px`;
     ctx.fillText(stamp.toUpperCase(), cx, stampY);
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
   return canvas;
+}
+
+/** Render the classic strip (or any format passed in opts). */
+export function renderStrip(shots, opts = {}) {
+  return renderCard(shots, opts);
 }
 
 /**
@@ -502,16 +608,36 @@ function drawPerforation(ctx, S, dpi, colour) {
   ctx.restore();
 }
 
-/** Lay two copies of a strip onto a 4x6 portrait sheet. */
-export function renderSheet(strip, { backdrop = 'black', dpi = PRINT_DPI, cutMarks = true, paper = SHEET_IN } = {}) {
+/**
+ * Lay a card onto the print sheet: two copies of a strip side by side with a
+ * perforation to cut along, or one card (turned upright if it is landscape).
+ */
+export function renderSheet(card, { format = 'classic', backdrop = 'black', dpi = PRINT_DPI, cutMarks = true, paper = SHEET_IN } = {}) {
+  const F = getFormat(format);
+  const bd = getBackdrop(backdrop);
+  if (F.perSheet === 1) {
+    const S = cardOnSheet(F, dpi, paper);
+    const canvas = createCanvas(S.W, S.H);
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = bd.paper;
+    ctx.fillRect(0, 0, S.W, S.H);
+    if (S.rotate) {
+      ctx.translate(S.x + S.w, S.y);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(card, 0, 0, S.h, S.w);
+    } else {
+      ctx.drawImage(card, S.x, S.y, S.w, S.h);
+    }
+    return canvas;
+  }
   const S = sheetLayout(dpi, paper);
-  const bd = BACKDROPS[backdrop] || BACKDROPS.black;
   const canvas = createCanvas(S.W, S.H);
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingQuality = 'high';
   ctx.fillStyle = bd.paper;
   ctx.fillRect(0, 0, S.W, S.H);
-  for (const r of S.strips) ctx.drawImage(strip, r.x, r.y, r.w, r.h);
+  for (const r of S.strips) ctx.drawImage(card, r.x, r.y, r.w, r.h);
   if (cutMarks) drawPerforation(ctx, S, dpi, bd.cutMark);
   return canvas;
 }

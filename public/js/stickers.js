@@ -390,10 +390,420 @@ export const STICKERS = [
       ctx.restore();
     },
   },
+  {
+    id: 'balloon',
+    name: 'Balloons',
+    draw(ctx) {
+      const b = (x, y, c, rot) => {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 19, 23, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-4, 24);
+        ctx.lineTo(4, 24);
+        ctx.lineTo(0, 19);
+        ctx.fill();
+        shine(ctx, -7, -9, 5);
+        ctx.restore();
+      };
+      ctx.strokeStyle = '#3a2a1c';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-18, 8);
+      ctx.quadraticCurveTo(-6, 30, 0, 46);
+      ctx.moveTo(20, 2);
+      ctx.quadraticCurveTo(6, 30, 0, 46);
+      ctx.moveTo(0, -6);
+      ctx.lineTo(0, 46);
+      ctx.stroke();
+      b(-20, -12, '#ff5f8f', -0.25);
+      b(22, -18, '#3ec7ff', 0.25);
+      b(0, -28, '#ffc928', 0);
+    },
+  },
+  {
+    id: 'cake',
+    name: 'Cake',
+    draw(ctx) {
+      ctx.fillStyle = '#ffd1e3';
+      ctx.fillRect(-36, -2, 72, 40);
+      ctx.fillStyle = '#ff6fae';
+      ctx.beginPath();
+      ctx.moveTo(-38, -4);
+      for (let x = -38; x <= 38; x += 12.6) ctx.quadraticCurveTo(x + 6.3, 14, x + 12.6, -4);
+      ctx.lineTo(38, -10);
+      ctx.lineTo(-38, -10);
+      ctx.fill();
+      ctx.fillStyle = '#fff6d6';
+      ctx.fillRect(-40, 34, 80, 8);
+      for (const [x, c] of [
+        [-18, '#3ec7ff'],
+        [0, '#ffc928'],
+        [18, '#8f6bff'],
+      ]) {
+        ctx.fillStyle = c;
+        ctx.fillRect(x - 3, -30, 6, 20);
+        ctx.fillStyle = '#ff9d2e';
+        ctx.beginPath();
+        ctx.ellipse(x, -37, 4.5, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    },
+  },
+  {
+    id: 'partyhat',
+    name: 'Party hat',
+    top: true,
+    draw(ctx) {
+      ctx.save();
+      ctx.rotate(0.18);
+      ctx.fillStyle = '#8f6bff';
+      ctx.beginPath();
+      ctx.moveTo(0, -44);
+      ctx.lineTo(30, 34);
+      ctx.lineTo(-30, 34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = '#ffd84d';
+      ctx.lineWidth = 7;
+      for (let y = -30; y < 40; y += 18) {
+        ctx.beginPath();
+        ctx.moveTo(-40, y + 14);
+        ctx.lineTo(40, y - 6);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.fillStyle = '#ff5f8f';
+      ctx.beginPath();
+      ctx.arc(0, -44, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3ec7ff';
+      ctx.fillRect(-34, 30, 68, 9);
+      ctx.restore();
+    },
+  },
+  {
+    id: 'gift',
+    name: 'Gift',
+    draw(ctx) {
+      ctx.fillStyle = '#3ecf6e';
+      ctx.fillRect(-36, -12, 72, 52);
+      ctx.fillStyle = '#2fb25b';
+      ctx.fillRect(-40, -24, 80, 16);
+      ctx.fillStyle = '#ff5f8f';
+      ctx.fillRect(-7, -24, 14, 64);
+      ctx.beginPath();
+      ctx.ellipse(-14, -30, 14, 8, -0.5, 0, Math.PI * 2);
+      ctx.ellipse(14, -30, 14, 8, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    },
+  },
+  {
+    id: 'ring',
+    name: 'Ring',
+    draw(ctx) {
+      ctx.strokeStyle = '#f2c14e';
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.arc(0, 16, 27, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#bfefff';
+      ctx.beginPath();
+      ctx.moveTo(-18, -22);
+      ctx.lineTo(18, -22);
+      ctx.lineTo(26, -12);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-26, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e9fbff';
+      ctx.beginPath();
+      ctx.moveTo(-18, -22);
+      ctx.lineTo(-6, -12);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-26, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      star(ctx, 4, 9, 2.5, 0);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(26, -36);
+      star(ctx, 4, 10, 2.8, 0);
+      ctx.fill();
+      ctx.restore();
+    },
+  },
+  {
+    id: 'sun',
+    name: 'Sunshine',
+    draw(ctx) {
+      ctx.fillStyle = '#ffb02e';
+      star(ctx, 12, 48, 34, 0);
+      ctx.fill();
+      ctx.fillStyle = '#ffd84d';
+      ctx.beginPath();
+      ctx.arc(0, 0, 30, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3a2a1c';
+      ctx.fillRect(-20, -9, 15, 7);
+      ctx.fillRect(5, -9, 15, 7);
+      ctx.fillRect(-5, -8, 10, 3);
+      ctx.strokeStyle = '#3a2a1c';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 6, 11, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    },
+  },
+  {
+    id: 'moon',
+    name: 'Moon',
+    draw(ctx) {
+      ctx.fillStyle = '#ffe27a';
+      ctx.beginPath();
+      ctx.arc(0, 0, 40, 0.35 * Math.PI, 1.65 * Math.PI);
+      ctx.arc(16, -6, 32, 1.5 * Math.PI, 0.6 * Math.PI, true);
+      ctx.fill();
+      ctx.fillStyle = '#fff3b8';
+      ctx.save();
+      ctx.translate(32, 22);
+      star(ctx, 5, 11, 5);
+      ctx.fill();
+      ctx.restore();
+    },
+  },
+  {
+    id: 'ghost',
+    name: 'Ghost',
+    draw(ctx) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-32, 40);
+      ctx.lineTo(-32, -8);
+      ctx.arc(0, -8, 32, Math.PI, 0);
+      ctx.lineTo(32, 40);
+      for (let k = 0; k < 4; k++) ctx.quadraticCurveTo(24 - k * 16, 30, 16 - k * 16, 40);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#2a2630';
+      ctx.beginPath();
+      ctx.ellipse(-11, -10, 5, 8, 0, 0, Math.PI * 2);
+      ctx.ellipse(11, -10, 5, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(0, 10, 6, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffb3cf';
+      ctx.beginPath();
+      ctx.arc(-20, 2, 4, 0, Math.PI * 2);
+      ctx.arc(20, 2, 4, 0, Math.PI * 2);
+      ctx.fill();
+    },
+  },
+  {
+    id: 'pumpkin',
+    name: 'Pumpkin',
+    draw(ctx) {
+      ctx.fillStyle = '#ff8a1e';
+      for (const [x, rx] of [
+        [-20, 20],
+        [20, 20],
+        [0, 22],
+      ]) {
+        ctx.beginPath();
+        ctx.ellipse(x, 8, rx, 32, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#5a8f2e';
+      ctx.fillRect(-4, -34, 8, 14);
+      ctx.fillStyle = '#3a2a1c';
+      ctx.beginPath();
+      ctx.moveTo(-20, -2);
+      ctx.lineTo(-10, -12);
+      ctx.lineTo(-4, 0);
+      ctx.moveTo(20, -2);
+      ctx.lineTo(10, -12);
+      ctx.lineTo(4, 0);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-22, 14);
+      ctx.quadraticCurveTo(0, 36, 22, 14);
+      ctx.quadraticCurveTo(0, 24, -22, 14);
+      ctx.fill();
+    },
+  },
+  {
+    id: 'snowflake',
+    name: 'Snowflake',
+    draw(ctx) {
+      ctx.strokeStyle = '#7fd3ff';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 6; k++) {
+        ctx.save();
+        ctx.rotate((k * Math.PI) / 3);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(0, -44);
+        ctx.moveTo(0, -26);
+        ctx.lineTo(-12, -36);
+        ctx.moveTo(0, -26);
+        ctx.lineTo(12, -36);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#e8f7ff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 9, 0, Math.PI * 2);
+      ctx.fill();
+    },
+  },
+  {
+    id: 'tree',
+    name: 'Holiday tree',
+    draw(ctx) {
+      ctx.fillStyle = '#2fb25b';
+      for (const [y, w] of [
+        [-8, 26],
+        [12, 36],
+        [32, 46],
+      ]) {
+        ctx.beginPath();
+        ctx.moveTo(0, y - 34);
+        ctx.lineTo(w, y);
+        ctx.lineTo(-w, y);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#8a5a2b';
+      ctx.fillRect(-7, 32, 14, 12);
+      for (const [x, y, c] of [
+        [-14, 4, '#ff5f8f'],
+        [12, -6, '#3ec7ff'],
+        [18, 22, '#ffc928'],
+        [-22, 26, '#8f6bff'],
+        [2, 16, '#ff5f8f'],
+      ]) {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(x, y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.save();
+      ctx.translate(0, -44);
+      star(ctx, 5, 11, 5);
+      ctx.fillStyle = '#ffd84d';
+      ctx.fill();
+      ctx.restore();
+    },
+  },
+  {
+    id: 'music',
+    name: 'Music',
+    draw(ctx) {
+      ctx.fillStyle = '#3a2a1c';
+      ctx.beginPath();
+      ctx.ellipse(-18, 28, 13, 10, -0.4, 0, Math.PI * 2);
+      ctx.ellipse(22, 18, 13, 10, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillRect(-8, -34, 7, 62);
+      ctx.fillRect(31, -44, 7, 62);
+      ctx.beginPath();
+      ctx.moveTo(-8, -34);
+      ctx.lineTo(38, -44);
+      ctx.lineTo(38, -28);
+      ctx.lineTo(-8, -18);
+      ctx.fill();
+      ctx.fillStyle = '#ff5f8f';
+      ctx.save();
+      ctx.translate(-30, -26);
+      star(ctx, 4, 12, 3.5, 0);
+      ctx.fill();
+      ctx.restore();
+    },
+  },
+  {
+    id: 'cherry',
+    name: 'Cherries',
+    draw(ctx) {
+      ctx.strokeStyle = '#3f8f2e';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-16, 14);
+      ctx.quadraticCurveTo(-6, -24, 12, -38);
+      ctx.moveTo(18, 18);
+      ctx.quadraticCurveTo(14, -16, 12, -38);
+      ctx.stroke();
+      ctx.fillStyle = '#5fbf3a';
+      ctx.beginPath();
+      ctx.ellipse(24, -38, 14, 7, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#e0283c';
+      ctx.beginPath();
+      ctx.arc(-18, 26, 18, 0, Math.PI * 2);
+      ctx.arc(20, 30, 18, 0, Math.PI * 2);
+      ctx.fill();
+      shine(ctx, -24, 20, 5);
+      shine(ctx, 14, 24, 5);
+    },
+  },
+  {
+    id: 'camera',
+    name: 'Camera',
+    draw(ctx) {
+      ctx.fillStyle = '#3a2a1c';
+      ctx.fillRect(-18, -34, 22, 12);
+      ctx.fillStyle = '#ff8fb1';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(-44, -26, 88, 60, 12);
+      else ctx.rect(-44, -26, 88, 60);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(0, 4, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3a2a1c';
+      ctx.beginPath();
+      ctx.arc(0, 4, 15, 0, Math.PI * 2);
+      ctx.fill();
+      shine(ctx, -5, -2, 5);
+      ctx.fillStyle = '#ffd84d';
+      ctx.fillRect(26, -18, 10, 7);
+    },
+  },
   { id: 'bff', name: 'BFF', badge: true, draw: (ctx) => badge(ctx, 'BFF', '#8f6bff', '#fff', { rot: -0.12 }) },
   { id: 'sisters', name: 'Sisters', badge: true, draw: (ctx) => badge(ctx, 'Sisters', '#ff6fae', '#fff', { w: 98, h: 42, rot: 0.08 }) },
   { id: 'wow', name: 'WOW!', badge: true, draw: (ctx) => badge(ctx, 'WOW!', '#ffc928', '#3a2a1c', { w: 90, h: 48, rot: -0.1 }) },
   { id: 'cutie', name: 'Cutie', badge: true, draw: (ctx) => badge(ctx, 'cutie', '#3ec7ff', '#fff', { w: 88, h: 44, rot: 0.1 }) },
+  { id: 'party', name: 'Party!', badge: true, draw: (ctx) => badge(ctx, 'party!', '#ff5f8f', '#fff', { w: 94, h: 46, rot: -0.08 }) },
+  { id: 'love', name: 'Love', badge: true, draw: (ctx) => badge(ctx, 'love', '#e0283c', '#fff', { w: 84, h: 44, rot: 0.1 }) },
+  { id: 'xoxo', name: 'XOXO', badge: true, draw: (ctx) => badge(ctx, 'XOXO', '#ffd1e3', '#c2185b', { w: 92, h: 44, rot: -0.1 }) },
+  { id: 'cheers', name: 'Cheers!', badge: true, draw: (ctx) => badge(ctx, 'cheers!', '#f2c14e', '#3a2a1c', { w: 98, h: 44, rot: 0.08 }) },
+  { id: 'married', name: 'Just married', badge: true, draw: (ctx) => badge(ctx, 'just married', '#ffffff', '#3a2a1c', { w: 100, h: 40, rot: -0.06 }) },
+  { id: 'bday', name: 'Happy B-day', badge: true, draw: (ctx) => badge(ctx, 'happy b-day', '#3ecf6e', '#fff', { w: 100, h: 42, rot: 0.07 }) },
+  { id: 'grad', name: 'Grad!', badge: true, draw: (ctx) => badge(ctx, 'class of!', '#1c2a44', '#ffd84d', { w: 96, h: 44, rot: -0.09 }) },
+  { id: 'boo', name: 'Boo!', badge: true, draw: (ctx) => badge(ctx, 'boo!', '#2a2630', '#ff8a1e', { w: 84, h: 46, rot: 0.1 }) },
+  { id: 'hohoho', name: 'Ho ho ho', badge: true, draw: (ctx) => badge(ctx, 'ho ho ho', '#e0283c', '#fff', { w: 98, h: 42, rot: -0.08 }) },
+  { id: 'squad', name: 'Squad', badge: true, draw: (ctx) => badge(ctx, 'squad', '#111', '#fff', { w: 88, h: 44, rot: 0.09 }) },
+  { id: 'hooray', name: 'Hooray', badge: true, draw: (ctx) => badge(ctx, 'hooray!', '#7fd3ff', '#1d3a57', { w: 96, h: 44, rot: -0.07 }) },
+  { id: 'family', name: 'Family', badge: true, draw: (ctx) => badge(ctx, 'family', '#f7d9dc', '#5a2632', { w: 92, h: 44, rot: 0.08 }) },
+];
+
+/** Sticker shelves for the picker. */
+export const STICKER_GROUPS = [
+  { id: 'cute', label: 'Cute', ids: ['heart', 'star', 'sparkles', 'crown', 'rainbow', 'butterfly', 'flower', 'bow', 'cloud', 'sun', 'moon', 'camera'] },
+  { id: 'treats', label: 'Treats', ids: ['lollipop', 'icecream', 'strawberry', 'cherry', 'cake', 'music'] },
+  { id: 'party', label: 'Party', ids: ['balloon', 'partyhat', 'gift', 'ring', 'ghost', 'pumpkin', 'snowflake', 'tree'] },
+  { id: 'words', label: 'Words', ids: ['bff', 'sisters', 'wow', 'cutie', 'party', 'love', 'xoxo', 'cheers', 'married', 'bday', 'grad', 'boo', 'hohoho', 'squad', 'hooray', 'family'] },
 ];
 
 export function getSticker(id) {

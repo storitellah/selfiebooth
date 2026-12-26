@@ -58,6 +58,13 @@ export const LOOKS = [
   { id: 'window', group: 'colour', name: 'Window Light', exposure: 0.2, warmth: -0.35, contrast: 1.1, saturation: 0.9, glow: 0.25, spotlight: 0.2 },
   { id: 'polaroid', group: 'colour', name: 'Faded Polaroid', warmth: 0.25, tint: 0.15, contrast: 0.88, saturation: 0.8, fade: 0.16, vignette: 0.3, grain: 0.05 },
   { id: 'neon', group: 'colour', name: 'Neon Night', exposure: -0.05, warmth: -0.2, tint: -0.35, contrast: 1.18, saturation: 1.3, glow: 0.4, vignette: 0.45 },
+  { id: 'flash', group: 'colour', name: 'Disposable Flash', exposure: 0.12, contrast: 1.22, saturation: 1.15, warmth: 0.1, spotlight: 0.3, vignette: 0.4, grain: 0.09 },
+  { id: 'pastel', group: 'colour', name: 'Pastel Dream', exposure: 0.3, contrast: 0.86, saturation: 0.7, warmth: 0.08, tint: -0.1, fade: 0.18, glow: 0.3 },
+  { id: 'chrome', group: 'colour', name: 'Retro Chrome', contrast: 1.16, saturation: 1.28, warmth: 0.2, gamma: 0.96, vignette: 0.2, grain: 0.04 },
+  { id: 'lomo', group: 'colour', name: 'Lomo Pop', contrast: 1.28, saturation: 1.38, warmth: 0.05, tint: 0.06, vignette: 0.75, grain: 0.06 },
+  { id: 'rose', group: 'colour', name: 'Rose Light', exposure: 0.15, warmth: 0.3, tint: -0.28, saturation: 0.95, glow: 0.45, fade: 0.06 },
+  { id: 'seventies', group: 'colour', name: '70s Summer', warmth: 0.6, tint: 0.12, contrast: 0.95, saturation: 0.85, fade: 0.14, leak: { color: [255, 140, 60], x: 0.9, y: 0.9, alpha: 0.3 }, grain: 0.07 },
+  { id: 'cool', group: 'colour', name: 'Blue Hour', exposure: 0.05, warmth: -0.6, tint: -0.05, contrast: 1.08, saturation: 0.9, glow: 0.3, vignette: 0.35 },
 
   // ── Black & white ────────────────────────────────────────────
   { id: 'classic', group: 'bw', name: 'Classic Mono', mono: true, contrast: 1.12, grain: 0.04 },
@@ -65,11 +72,16 @@ export const LOOKS = [
   { id: 'silver', group: 'bw', name: 'Silver Screen', mono: true, exposure: 0.15, contrast: 1.0, glow: 0.5, fade: 0.06, grain: 0.05 },
   { id: 'sepia', group: 'bw', name: 'Sepia Lamp', mono: true, monoTone: [1.08, 0.94, 0.74], contrast: 1.05, fade: 0.08, vignette: 0.4, grain: 0.06 },
   { id: 'grit', group: 'bw', name: 'Hard Light', mono: true, contrast: 1.7, gamma: 1.05, grain: 0.12 },
+  { id: 'matte', group: 'bw', name: 'Matte Mono', mono: true, contrast: 0.94, fade: 0.2, grain: 0.05 },
+  { id: 'selenium', group: 'bw', name: 'Cool Selenium', mono: true, monoTone: [0.92, 0.97, 1.1], contrast: 1.15, vignette: 0.3, grain: 0.04 },
+  { id: 'tintype', group: 'bw', name: 'Tintype', mono: true, monoTone: [1.02, 0.96, 0.84], contrast: 1.32, fade: 0.05, vignette: 0.85, grain: 0.11 },
 
   // ── White: bright, high-key, almost paper-white ──────────────
   { id: 'highkey', group: 'white', name: 'High-Key White', mono: true, exposure: 0.5, highKey: 0.55, contrast: 1.05, vignette: -0.45 },
   { id: 'porcelain', group: 'white', name: 'Porcelain', saturation: 0.35, exposure: 0.55, highKey: 0.6, contrast: 0.95, glow: 0.45, vignette: -0.35 },
   { id: 'ghost', group: 'white', name: 'Ghost White', mono: true, exposure: 0.8, highKey: 0.85, contrast: 1.35, vignette: -0.6 },
+  { id: 'cloud', group: 'white', name: 'Cloud Nine', saturation: 0.8, exposure: 0.6, highKey: 0.5, glow: 0.5, vignette: -0.4 },
+  { id: 'paperwhite', group: 'white', name: 'Paper White', mono: true, exposure: 0.65, highKey: 0.7, contrast: 1.2, grain: 0.05, vignette: -0.5 },
   { id: 'milk', group: 'white', name: 'Milk Glass', saturation: 0.55, warmth: 0.1, exposure: 0.45, highKey: 0.45, glow: 0.7, fade: 0.12, vignette: -0.5 },
 ].map((l) => ({ ...DEFAULTS, ...l }));
 

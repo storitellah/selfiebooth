@@ -1,48 +1,74 @@
 import { GROUPS, LOOKS, getLook, applyLook } from './filters.js';
-import { BACKDROPS, DOWNLOAD_DPI, PRINT_DPI, SHOTS, FONTS, stampGeometry, parseStampValues, stripLayout, coverCrop, renderStrip, renderSheet, canvasToJpeg, formatStamp, paperFromMm } from './layout.js';
+import {
+  BACKDROPS,
+  DOWNLOAD_DPI,
+  PRINT_DPI,
+  FONTS,
+  CAPTION_FONTS,
+  FORMAT_LIST,
+  getFormat,
+  cardLayout,
+  stampGeometry,
+  parseStampValues,
+  coverCrop,
+  renderCard,
+  renderSheet,
+  canvasToJpeg,
+  formatStamp,
+  paperFromMm,
+} from './layout.js';
 import { getPrinterStatus, listPrinters, configurePrinter, printViaServer, printViaBrowser, checkPrinter } from './printing.js';
 import { listCameras, openCamera, describeCamera, captureStill, isProCamera } from './camera.js';
 import { SUPPORT } from './config.js';
-import { STICKERS, placeStickers, drawStickers, stickerIcon } from './stickers.js';
+import { STICKERS, STICKER_GROUPS, placeStickers, drawStickers, stickerIcon, getSticker } from './stickers.js';
 import { FRAMES, loadFrame, drawFrame } from './frames.js';
-import { isMobile, releaseCanvas, canShareFiles, openDialog, closeDialog } from './device.js';
-
-const $ = (id) => document.getElementById(id);
-const COUNTDOWN_SECONDS = 3;
-const FRAME_ASPECT = stripLayout().aspect;
+import { TEMPLATES, TEMPLATE_GROUPS, getTemplate } from './templates.js';
+import { sampleShots } from './samples.js';
+import { buildZip, readZip } from './zip.js';
+import { isMobile, releaseCanvas, canShareFiles, MAX_CAPTURE_EDGE } from './device.js';
+import { $, el, icon, toast, ask, saveFile, shareFile, stamp as fileStamp, slug, timeAgo, decodeBlob, openDialog, closeDialog } from './ui.js';
+import * as projects from './projects.js';
+import { initZine, showZine } from './zine-ui.js';
 
 // ---------------------------------------------------------------------------
-// Settings (remembered per browser; everything works without storage too)
+// Per-device settings (camera, printer, countdown). Style lives in projects.
 
-const DEFAULT_SETTINGS = { look: 'natural', backdrop: 'black', tilt: false, postage: false, stampShape: 'portrait', stickers: [], frame: null, autoPrint: true, copies: 1, mirror: true, cameraId: null, eyeline: 'auto' };
-const settings = { ...DEFAULT_SETTINGS };
+const DEVICE_KEY = 'selfiestudio-device';
+const device = { autoPrint: true, copies: 1, mirror: true, cameraId: null, eyeline: 'auto', countdown: 3, tab: 'templates' };
 try {
-  Object.assign(settings, JSON.parse(localStorage.getItem('selfiestudio') || '{}'));
+  const old = JSON.parse(localStorage.getItem('selfiestudio') || '{}');
+  for (const k of ['autoPrint', 'copies', 'mirror', 'cameraId', 'eyeline']) if (old[k] !== undefined) device[k] = old[k];
+  Object.assign(device, JSON.parse(localStorage.getItem(DEVICE_KEY) || '{}'));
 } catch {
   /* storage unavailable */
 }
-// Caption and stamp text change with every event, so they are never remembered.
-settings.caption = '';
-settings.stampText = '';
-settings.stampValues = '';
-const persist = () => {
+const saveDevice = () => {
   try {
-    const { caption, stampText, stampValues, ...keep } = settings;
-    localStorage.setItem('selfiestudio', JSON.stringify(keep));
+    localStorage.setItem(DEVICE_KEY, JSON.stringify(device));
   } catch {
     /* ignore */
   }
 };
 
+const P = () => projects.current;
+const S = () => projects.current.style;
+const X = () => projects.current.text;
+
 const state = {
   stream: null,
   video: document.createElement('video'),
-  shots: [],
+  shots: [], // drawables for the card being edited
+  session: null, // the saved film-roll entry those shots belong to
   busy: false,
   printer: { server: false, connected: false, ready: false },
-  lastStrip: null,
+  out: null, // rendered card + sheet for sharing / printing
   takenAt: null,
-  activeGroup: getLook(settings.look).group,
+  lookGroup: 'colour',
+  templateGroup: 'all',
+  newTemplateGroup: 'all',
+  frameImg: null,
+  view: 'home',
+  workspace: 'studio',
 };
 // iOS Safari only delivers frames from a muted, inline video that is part of
 // the page, so keep it attached (but invisible) rather than off-DOM.
@@ -51,6 +77,8 @@ state.video.muted = true;
 state.video.playsInline = true;
 state.video.className = 'camera-feed';
 document.body.append(state.video);
+
+const slotAspect = () => cardLayout(S().format, 100).aspect;
 
 // ---------------------------------------------------------------------------
 // Camera
@@ -65,12 +93,12 @@ async function startCamera() {
   stopCamera();
   try {
     try {
-      state.stream = await openCamera(settings.cameraId);
+      state.stream = await openCamera(device.cameraId);
     } catch (err) {
-      // A remembered camera may have been unplugged — fall back to the default.
-      if (!settings.cameraId || err.name === 'NotAllowedError') throw err;
-      settings.cameraId = null;
-      persist();
+      // A remembered camera may have been unplugged: fall back to the default.
+      if (!device.cameraId || err.name === 'NotAllowedError') throw err;
+      device.cameraId = null;
+      saveDevice();
       state.stream = await openCamera(null);
     }
     state.video.srcObject = state.stream;
@@ -79,16 +107,17 @@ async function startCamera() {
     msg.hidden = true;
     $('shutter').disabled = false;
     await refreshCameraList();
+    updateThumbs();
   } catch (err) {
     const insecure = err.name === 'InsecureContext' || !window.isSecureContext;
     msg.querySelector('.camera-msg-title').textContent = insecure ? 'Camera needs a secure page' : 'No camera available';
     msg.querySelector('.camera-msg-body').textContent = insecure
-      ? 'Open the studio at http://localhost on this computer, or serve it over https.'
+      ? 'Open the studio at http://localhost on this computer, or serve it over https. You can still make cards from photos.'
       : err.name === 'NotAllowedError'
-        ? 'Camera permission was blocked. Allow it in the address bar, then try again.'
+        ? 'Camera permission was blocked. Allow it in the address bar, then try again, or use photos from this device.'
         : err.name === 'NotReadableError'
           ? 'Another app is using this camera. Close it, then try again.'
-          : 'Plug in or enable a camera, then try again.';
+          : 'Plug in or enable a camera, then try again, or use photos from this device.';
     $('retryCamera').hidden = false;
   }
 }
@@ -99,62 +128,61 @@ function stopCamera() {
   state.video.srcObject = null;
 }
 
-function activeCameraLabel() {
-  return state.stream?.getVideoTracks()[0]?.label || '';
-}
+const activeCameraLabel = () => state.stream?.getVideoTracks()[0]?.label || '';
 
 async function refreshCameraList() {
   const select = $('cameraSelect');
   const cams = await listCameras().catch(() => []);
   const activeId = state.stream?.getVideoTracks()[0]?.getSettings().deviceId;
   select.innerHTML = '';
-  for (const cam of cams) {
-    select.append(new Option(`${cam.pro ? '★ ' : ''}${cam.label}`, cam.id, false, cam.id === activeId));
-  }
+  for (const cam of cams) select.append(new Option(`${cam.pro ? '★ ' : ''}${cam.label}`, cam.id, false, cam.id === activeId));
   if (!cams.length) select.append(new Option('No cameras found', ''));
   const info = await describeCamera(state.stream).catch(() => null);
   $('cameraInfo').textContent = info ? `Live ${info.video}${info.photo ? ` · photos up to ${info.photo}` : ''}` : '';
   updateEyeline();
 }
 
-// ---------------------------------------------------------------------------
 // Eye-contact guide
-
 function eyelineMode() {
-  if (settings.eyeline !== 'auto') return settings.eyeline;
+  if (device.eyeline !== 'auto') return device.eyeline;
   return isProCamera(activeCameraLabel()) ? 'lens' : 'top';
 }
-
 function updateEyeline(active = state.busy) {
   const mode = eyelineMode();
-  $('eyeline').classList.toggle('show', mode === 'top' && active);
-  $('eyeline').classList.toggle('idle', mode === 'top' && !active);
+  const onStudio = state.view === 'studio' && state.workspace === 'studio';
+  $('eyeline').classList.toggle('show', onStudio && mode === 'top' && active);
+  $('eyeline').classList.toggle('idle', onStudio && mode === 'top' && !active);
   $('lensCue').hidden = !(mode === 'lens' && active);
 }
 
 // ---------------------------------------------------------------------------
-// Live preview with the chosen look
+// Live preview with the chosen look, frame and stickers
 
 const preview = $('preview');
 const pctx = preview.getContext('2d', { willReadFrequently: true });
 let previewSized = false;
-// Phones and tablets get a lighter live preview; it adapts further if frames run slow.
 let previewMax = isMobile ? 720 : 960;
 let slowFrames = 0;
 function sizePreview() {
   previewSized = true;
   const w = Math.min(previewMax, Math.round(preview.clientWidth * Math.min(window.devicePixelRatio || 1, 1.5)) || 720);
   preview.width = w;
-  preview.height = Math.round(w / FRAME_ASPECT);
+  preview.height = Math.round(w / slotAspect());
 }
-preview.style.aspectRatio = String(FRAME_ASPECT);
-$('viewfinder').style.aspectRatio = String(FRAME_ASPECT);
+
+function setViewfinderShape() {
+  const a = slotAspect();
+  $('vfWrap').style.setProperty('--aspect', String(a));
+  preview.style.aspectRatio = String(a);
+  $('viewfinder').style.aspectRatio = String(a);
+  previewSized = false;
+}
 
 function drawVideo(ctx, w, h) {
   const v = state.video;
   const c = coverCrop(v.videoWidth, v.videoHeight, w / h);
   ctx.save();
-  if (settings.mirror) {
+  if (device.mirror) {
     ctx.translate(w, 0);
     ctx.scale(-1, 1);
   }
@@ -163,16 +191,15 @@ function drawVideo(ctx, w, h) {
 }
 
 function renderLoop() {
-  if (state.video.readyState >= 2) {
+  if (state.video.readyState >= 2 && state.view === 'studio' && state.workspace === 'studio') {
     if (!previewSized) sizePreview();
     const t0 = performance.now();
     drawVideo(pctx, preview.width, preview.height);
-    applyLook(pctx, preview.width, preview.height, getLook(settings.look), { seed: 9 });
-    if (state.frameImg) drawFrame(pctx, state.frameImg, previewStickerArea());
-    if (settings.stickers.length) {
-      // Show stickers exactly where they'll land on the next photo.
-      const next = state.busy ? Math.min(state.shots.length, SHOTS - 1) : 0;
-      drawStickers(pctx, placeStickers(settings.stickers, previewStickerArea(), next));
+    applyLook(pctx, preview.width, preview.height, getLook(S().look), { seed: 9 });
+    if (state.frameImg) drawFrame(pctx, state.frameImg, visibleArea(preview.width, preview.height));
+    if (S().stickers.length) {
+      const next = state.busy ? Math.min(state.shots.length, projects.shotCount() - 1) : 0;
+      drawStickers(pctx, placeStickers(S().stickers, visibleArea(preview.width, preview.height), next));
     }
     if (performance.now() - t0 > 34 && ++slowFrames > 20 && previewMax > 360) {
       previewMax = Math.round(previewMax * 0.8);
@@ -185,226 +212,44 @@ function renderLoop() {
 window.addEventListener('resize', () => (previewSized = false));
 window.addEventListener('orientationchange', () => (previewSized = false));
 
-function previewStickerArea() {
-  const w = preview.width;
-  const h = preview.height;
-  if (!settings.postage) return { x: 0, y: 0, w, h };
-  const slot = stripLayout().frames[0];
-  const hasBand = Boolean(settings.stampText.trim() || parseStampValues(settings.stampValues).length);
-  const { aspect } = stampGeometry(settings.stampShape, slot.w, slot.h, hasBand);
+const hasStampBand = () => Boolean(X().stampText.trim() || parseStampValues(X().stampValues).length);
+
+/** The part of a w×h photo that stays visible (the stamp window in stamp mode). */
+function visibleArea(w, h) {
+  if (!S().postage) return { x: 0, y: 0, w, h };
+  const { aspect } = stampGeometry(S().stampShape, w, h, hasStampBand());
   const c = coverCrop(w, h, aspect);
   return { x: c.sx, y: c.sy, w: c.sw, h: c.sh };
 }
 
-// ---------------------------------------------------------------------------
-// Hand-drawn sketch frames around each photo
-
-async function selectFrame(id) {
-  settings.frame = id;
-  persist();
-  state.frameImg = await loadFrame(id);
-  for (const b of document.querySelectorAll('[data-frame]')) b.setAttribute('aria-checked', String((b.dataset.frame || null) === (id || null)));
-  if ($('reviewFrame')) $('reviewFrame').value = id || '';
-  refreshStripPreview();
-}
-
-function buildFramePicker() {
-  const wrap = $('framePicker');
-  wrap.innerHTML = '';
-  for (const f of [{ id: '', name: 'No frame' }, ...FRAMES]) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'frame-btn';
-    b.dataset.frame = f.id;
-    b.setAttribute('role', 'radio');
-    b.title = f.name;
-    b.setAttribute('aria-label', f.name);
-    if (f.src) {
-      const img = document.createElement('img');
-      img.src = f.src;
-      img.alt = '';
-      b.append(img);
-    } else {
-      b.append(document.createTextNode('none'));
-    }
-    b.onclick = () => selectFrame(f.id || null);
-    wrap.append(b);
-  }
-  const sel = $('reviewFrame');
-  sel.innerHTML = '';
-  sel.append(new Option('none', ''));
-  for (const f of FRAMES) sel.append(new Option(f.name.toLowerCase(), f.id));
-  selectFrame(settings.frame || null);
-}
-
-// ---------------------------------------------------------------------------
-// Sticker picker (in the panel and on the review screen)
-
-const stickerGrids = [];
-function buildStickerGrid(container, onChange) {
-  container.innerHTML = '';
-  for (const s of STICKERS) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'sticker-btn';
-    b.dataset.sticker = s.id;
-    b.title = s.name;
-    b.setAttribute('aria-label', s.name);
-    b.append(stickerIcon(s.id, Math.round((container.classList.contains('compact') ? 52 : 72) * Math.min(3, window.devicePixelRatio || 1))));
-    b.onclick = () => {
-      const on = settings.stickers.includes(s.id);
-      settings.stickers = on ? settings.stickers.filter((x) => x !== s.id) : [...settings.stickers, s.id];
-      b.classList.remove('pop');
-      void b.offsetWidth;
-      if (!on) b.classList.add('pop');
-      stickersChanged(onChange);
-    };
-    container.append(b);
-  }
-  stickerGrids.push(container);
-  syncStickerGrids();
-}
-
-function syncStickerGrids() {
-  for (const g of stickerGrids) {
-    for (const b of g.children) b.setAttribute('aria-pressed', String(settings.stickers.includes(b.dataset.sticker)));
-  }
-}
-
-function stickersChanged(onChange) {
-  persist();
-  syncStickerGrids();
-  refreshStripPreview();
-  onChange?.();
-}
-
-function surpriseStickers() {
-  const pool = STICKERS.map((s) => s.id).sort(() => Math.random() - 0.5);
-  settings.stickers = pool.slice(0, 3 + Math.floor(Math.random() * 3));
-  stickersChanged();
-}
-
-// ---------------------------------------------------------------------------
-// Look picker with live thumbnails
-
-const thumbs = new Map();
-function buildLookPicker() {
-  const tabs = $('lookTabs');
-  tabs.innerHTML = '';
-  for (const g of GROUPS) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.setAttribute('role', 'tab');
-    b.textContent = g.label;
-    b.setAttribute('aria-selected', String(g.id === state.activeGroup));
-    b.onclick = () => {
-      state.activeGroup = g.id;
-      buildLookPicker();
-    };
-    tabs.append(b);
-  }
-  const list = $('looks');
-  list.innerHTML = '';
-  thumbs.clear();
-  for (const look of LOOKS.filter((l) => l.group === state.activeGroup)) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'look';
-    b.setAttribute('role', 'option');
-    b.setAttribute('aria-selected', String(look.id === settings.look));
-    const c = document.createElement('canvas');
-    c.width = 168;
-    c.height = Math.round(168 / FRAME_ASPECT);
-    const label = document.createElement('span');
-    label.textContent = look.name;
-    b.append(c, label);
-    b.onclick = () => selectLook(look.id);
-    list.append(b);
-    thumbs.set(look.id, c);
-  }
-  updateThumbs();
-}
-
-function updateThumbs() {
-  if (state.video.readyState < 2) return;
-  for (const [id, c] of thumbs) {
-    const ctx = c.getContext('2d', { willReadFrequently: true });
-    drawVideo(ctx, c.width, c.height);
-    applyLook(ctx, c.width, c.height, getLook(id), { seed: 3 });
-  }
-}
-setInterval(updateThumbs, 1500);
-
-function selectLook(id) {
-  settings.look = id;
-  persist();
-  for (const b of $('looks').children) b.setAttribute('aria-selected', String(b.querySelector('span').textContent === getLook(id).name));
-  refreshStripPreview();
-}
-
-// ---------------------------------------------------------------------------
-// Background colour
-
-function buildBackdrops() {
-  const wrap = $('backdrops');
-  wrap.innerHTML = '';
-  for (const bd of Object.values(BACKDROPS)) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'backdrop';
-    b.setAttribute('role', 'radio');
-    b.setAttribute('aria-checked', String(bd.id === settings.backdrop));
-    const sw = document.createElement('i');
-    sw.style.background = bd.paper;
-    b.append(sw, bd.label);
-    b.onclick = () => selectBackdrop(bd.id);
-    wrap.append(b);
-  }
-}
-
-function selectBackdrop(id) {
-  settings.backdrop = id;
-  persist();
-  document.documentElement.dataset.backdrop = id;
-  buildBackdrops();
-  refreshStripPreview();
-}
-
-// ---------------------------------------------------------------------------
-// Postage stamp options + framing guide on the camera preview
-
-function syncStampUi() {
-  $('stampOptions').hidden = !settings.postage;
-  for (const b of document.querySelectorAll('[data-shape]')) b.setAttribute('aria-checked', String(b.dataset.shape === settings.stampShape));
-  const rw = $('reviewShapeWrap');
-  if (rw) rw.hidden = !settings.postage;
-  const rs = $('reviewStampWrap');
-  if (rs) rs.hidden = !settings.postage;
-  // Show which part of the frame ends up inside the stamp window.
+function syncStampGuide() {
   const guide = $('stampGuide');
-  guide.hidden = !settings.postage;
-  if (settings.postage) {
-    const slot = stripLayout().frames[0];
-    const hasBand = Boolean(settings.stampText.trim() || parseStampValues(settings.stampValues).length);
-    const { aspect } = stampGeometry(settings.stampShape, slot.w, slot.h, hasBand);
-    guide.style.setProperty('--w', `${Math.min(100, (aspect / FRAME_ASPECT) * 100)}%`);
+  guide.hidden = !S().postage;
+  if (S().postage) {
+    const slot = cardLayout(S().format, 100).frames[0];
+    const { aspect } = stampGeometry(S().stampShape, slot.w, slot.h, hasStampBand());
+    guide.style.setProperty('--w', `${Math.min(100, (aspect / slotAspect()) * 100)}%`);
   }
 }
 
 // ---------------------------------------------------------------------------
-// Strip rendering
+// Rendering the card
 
-function stripOptions(overrides = {}) {
+function cardOptions(overrides = {}) {
+  const s = S();
+  const t = X();
   return {
-    look: getLook(settings.look),
-    backdrop: settings.backdrop,
-    caption: settings.caption,
-    tilt: settings.tilt,
-    postage: settings.postage,
-    stampShape: settings.stampShape,
-    stampText: settings.stampText,
-    stampValues: parseStampValues(settings.stampValues),
-    stickers: settings.stickers,
+    format: s.format,
+    look: getLook(s.look),
+    backdrop: s.backdrop,
+    caption: t.caption,
+    captionFont: s.captionFont,
+    tilt: s.tilt,
+    postage: s.postage,
+    stampShape: s.stampShape,
+    stampText: t.stampText,
+    stampValues: parseStampValues(t.stampValues),
+    stickers: s.stickers,
     frameImage: state.frameImg,
     stamp: formatStamp(state.takenAt || new Date()),
     ...overrides,
@@ -412,201 +257,309 @@ function stripOptions(overrides = {}) {
 }
 
 let previewQueued = false;
-function refreshStripPreview() {
+function refreshCard() {
+  state.out = null;
   if (previewQueued) return;
   previewQueued = true;
   requestAnimationFrame(() => {
     previewQueued = false;
-    const strip = renderStrip(state.shots, stripOptions({ dpi: 150 }));
+    const card = renderCard(state.shots, cardOptions({ dpi: getFormat(S().format).size.w > 2 ? 90 : 150 }));
     const out = $('stripPreview');
-    out.width = strip.width;
-    out.height = strip.height;
-    out.getContext('2d').drawImage(strip, 0, 0);
-    releaseCanvas(strip);
+    out.width = card.width;
+    out.height = card.height;
+    out.getContext('2d').drawImage(card, 0, 0);
+    releaseCanvas(card);
+    $('stripHolder').dataset.kind = getFormat(S().format).size.w > getFormat(S().format).size.h ? 'wide' : getFormat(S().format).perSheet === 2 ? 'strip' : 'card';
+    syncCardActions();
+    scheduleThumbUpdate();
   });
 }
 
+function syncCardActions() {
+  const ready = state.shots.some(Boolean) && !state.busy;
+  for (const b of $('cardActions').querySelectorAll('button')) b.disabled = !ready;
+  $('clearShots').disabled = !ready;
+}
+
+let fontsReady = null;
+function loadFonts() {
+  if (!fontsReady) {
+    const fams = new Set([`italic 600 40px ${FONTS.caption}`, `500 20px ${FONTS.stamp}`, ...Object.values(CAPTION_FONTS).map((f) => `${f.weight} 40px ${f.family}`)]);
+    fontsReady = Promise.all([...fams].map((f) => document.fonts?.load(f).catch(() => {}))).catch(() => {});
+  }
+  return fontsReady;
+}
+
+/** Full-resolution card + 4×6 sheet, rendered once per change. */
+async function buildOutputs() {
+  if (state.out) return state.out;
+  await loadFonts();
+  const key = Symbol('out');
+  state.outKey = key;
+  const card = renderCard(state.shots, cardOptions({ dpi: DOWNLOAD_DPI, placeholder: false }));
+  const sheet = renderSheet(card, { format: S().format, backdrop: S().backdrop, dpi: PRINT_DPI });
+  const [cardJpg, sheetJpg] = await Promise.all([canvasToJpeg(card, { dpi: DOWNLOAD_DPI, quality: 0.95 }), canvasToJpeg(sheet, { dpi: PRINT_DPI, quality: 0.95 })]);
+  releaseCanvas(card);
+  releaseCanvas(sheet);
+  if (state.outKey !== key) return buildOutputs(); // restyled meanwhile
+  state.out = { cardJpg, sheetJpg, at: state.takenAt || new Date() };
+  return state.out;
+}
+
+function fileName(kind) {
+  return `${slug(P().name)}-${kind}-${fileStamp(state.out?.at || new Date())}.jpg`;
+}
+const cardFile = (o) => new File([o.cardJpg], fileName(getFormat(S().format).perSheet === 2 ? 'strip' : 'card'), { type: 'image/jpeg' });
+const sheetFile = (o) => new File([o.sheetJpg], fileName('4x6'), { type: 'image/jpeg' });
+
+// Small preview of the card for the film roll and project covers.
+async function thumbJpeg(shots = state.shots) {
+  const F = getFormat(S().format);
+  const card = renderCard(shots, cardOptions({ dpi: Math.round(300 / F.size.h), placeholder: true }));
+  const jpg = await canvasToJpeg(card, { quality: 0.82 });
+  releaseCanvas(card);
+  return jpg;
+}
+
+// Keep the roll thumbnail of the open card in step with style changes.
+let thumbTimer;
+function scheduleThumbUpdate() {
+  clearTimeout(thumbTimer);
+  if (!state.session || state.busy) return;
+  const session = state.session;
+  thumbTimer = setTimeout(async () => {
+    if (state.session !== session) return;
+    session.thumb = await thumbJpeg();
+    session.format = S().format;
+    await projects.updateSession(session);
+  }, 1800);
+}
+
 // ---------------------------------------------------------------------------
-// Shooting session
+// Shooting
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function buildDots() {
+  const n = projects.shotCount();
+  const dots = $('shotDots');
+  dots.innerHTML = '';
+  for (let i = 0; i < n; i++) dots.append(el('span'));
+  setDots(state.shots.filter(Boolean).length);
+  $('shootHint').innerHTML = `press <kbd>space</kbd> · ${n === 1 ? 'one photo' : `${n} photos`}, ${device.countdown} seconds apart · tap a photo on the card to retake it`;
+  $('shutter').querySelector('.shutter-label').textContent = n === 1 ? 'take a photo' : 'take photos';
+}
 function setDots(n) {
   [...$('shotDots').children].forEach((d, i) => d.classList.toggle('done', i < n));
 }
 
 async function countdown(label) {
-  const el = $('countdown');
+  const elc = $('countdown');
   const near = $('eyelineCount');
-  for (let s = COUNTDOWN_SECONDS; s >= 1; s--) {
-    el.innerHTML = `<div>${s}<small>${label}</small></div>`;
+  for (let s = device.countdown; s >= 1; s--) {
+    elc.innerHTML = '';
+    elc.append(el('div', {}, String(s), el('small', { text: label })));
     near.textContent = String(s);
-    for (const n of [el, near]) {
+    for (const n of [elc, near]) {
       n.classList.remove('tick');
       void n.offsetWidth;
       n.classList.add('tick');
     }
     await wait(1000);
   }
-  el.textContent = '';
+  elc.textContent = '';
   near.textContent = '';
-  el.classList.remove('tick');
+}
+
+function fireFlash() {
+  const flash = $('flash');
+  flash.classList.remove('fire');
+  void flash.offsetWidth;
+  flash.classList.add('fire');
 }
 
 async function runSession() {
   if (state.busy || !state.stream) return;
+  if (state.workspace !== 'studio') return;
   state.busy = true;
   $('shutter').disabled = true;
-  state.shots.forEach(releaseCanvas);
   state.shots = [];
+  state.session = null;
   state.takenAt = new Date();
+  const n = projects.shotCount();
   setDots(0);
   updateEyeline(true);
-  refreshStripPreview();
-  await document.fonts?.ready;
+  refreshCard();
+  loadFonts();
   try {
-    for (let i = 0; i < SHOTS; i++) {
-      await countdown(i === 0 ? 'Get ready' : `Pose ${i + 1} of ${SHOTS}`);
-      const flash = $('flash');
-      flash.classList.remove('fire');
-      void flash.offsetWidth;
-      flash.classList.add('fire');
-      state.shots.push(await captureStill(state.video, { mirror: settings.mirror }));
+    for (let i = 0; i < n; i++) {
+      await countdown(i === 0 ? 'Get ready' : `Pose ${i + 1} of ${n}`);
+      fireFlash();
+      state.shots.push(await captureStill(state.video, { mirror: device.mirror }));
       setDots(i + 1);
-      refreshStripPreview();
-      await wait(500);
+      refreshCard();
+      await wait(450);
     }
-    await finishSession();
+    await saveToRoll();
+    await showResult();
   } finally {
     state.busy = false;
     updateEyeline(false);
     $('shutter').disabled = !state.stream;
+    syncCardActions();
   }
+}
+
+async function shotsToBlobs(shots) {
+  return Promise.all(shots.filter(Boolean).map((c) => (c instanceof Blob ? c : canvasToJpeg(c, { quality: 0.92 }))));
+}
+
+async function saveToRoll() {
+  try {
+    const blobs = await shotsToBlobs(state.shots);
+    state.session = await projects.addSession({ shots: blobs, takenAt: state.takenAt, thumb: await thumbJpeg() });
+  } catch (err) {
+    toast(`Couldn't save to the film roll: ${err.message}`);
+  }
+}
+
+/** Click a photo on the card preview to retake just that one. */
+async function retakeAt(event) {
+  if (state.busy || !state.shots.some(Boolean)) return;
+  if (!state.stream) {
+    toast('Turn the camera on to retake a photo.');
+    return;
+  }
+  const canvas = $('stripPreview');
+  const r = canvas.getBoundingClientRect();
+  const L = cardLayout(S().format, 100);
+  const x = ((event.clientX - r.left) / r.width) * L.W;
+  const y = ((event.clientY - r.top) / r.height) * L.H;
+  const i = L.frames.findIndex((f) => x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h);
+  if (i < 0) return;
+  state.busy = true;
+  $('shutter').disabled = true;
+  syncCardActions();
+  updateEyeline(true);
+  try {
+    await countdown(`Retake photo ${i + 1}`);
+    fireFlash();
+    state.shots[i] = await captureStill(state.video, { mirror: device.mirror });
+    refreshCard();
+    if (state.session) {
+      state.session.shots = await shotsToBlobs(state.shots);
+      state.session.thumb = await thumbJpeg();
+      await projects.updateSession(state.session);
+    }
+    toast(`Photo ${i + 1} retaken.`);
+  } finally {
+    state.busy = false;
+    updateEyeline(false);
+    $('shutter').disabled = !state.stream;
+    syncCardActions();
+  }
+}
+
+function clearShots() {
+  state.shots = [];
+  state.session = null;
+  state.takenAt = null;
+  setDots(0);
+  refreshCard();
+  renderRoll();
+}
+
+// Photos from the device instead of the camera (also fills zines).
+async function importPhotos(files) {
+  const list = [...files].filter((f) => f.type.startsWith('image/'));
+  if (!list.length) return;
+  const n = projects.shotCount();
+  toast(`Adding ${list.length} photo${list.length > 1 ? 's' : ''}…`);
+  const canvases = [];
+  for (const f of list) {
+    try {
+      const img = await decodeBlob(`import:${f.name}:${f.size}:${f.lastModified}`, f);
+      const k = Math.min(1, MAX_CAPTURE_EDGE / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k);
+      c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      canvases.push(c);
+    } catch {
+      /* skip unreadable files */
+    }
+  }
+  let made = 0;
+  for (let i = 0; i < canvases.length; i += n) {
+    state.shots = canvases.slice(i, i + n);
+    state.takenAt = new Date();
+    await saveToRoll();
+    made++;
+  }
+  setDots(state.shots.length);
+  refreshCard();
+  toast(made > 1 ? `Added ${made} cards to the film roll.` : 'Card added to the film roll.');
 }
 
 // ---------------------------------------------------------------------------
-// Review, download & print
+// Result, sharing and saving
 
-let buildGeneration = 0;
-async function buildOutputs() {
-  const generation = ++buildGeneration;
-  await document.fonts?.load(`italic 600 40px ${FONTS.caption}`).catch(() => {});
-  await document.fonts?.load(`500 20px ${FONTS.stamp}`).catch(() => {});
-  const strip = renderStrip(state.shots, stripOptions({ dpi: DOWNLOAD_DPI, placeholder: false }));
-  const sheet = renderSheet(strip, { backdrop: settings.backdrop, dpi: PRINT_DPI });
-  const [stripJpg, sheetJpg] = await Promise.all([canvasToJpeg(strip, { dpi: DOWNLOAD_DPI, quality: 0.95 }), canvasToJpeg(sheet, { dpi: PRINT_DPI, quality: 0.95 })]);
-  releaseCanvas(strip);
-  releaseCanvas(sheet);
-  if (generation !== buildGeneration) return false; // a newer restyle superseded this one
-  if (state.lastStrip) {
-    URL.revokeObjectURL(state.lastStrip.stripUrl);
-    URL.revokeObjectURL(state.lastStrip.sheetUrl);
+function setStatus(text, kind = '') {
+  for (const id of ['printStatus', 'resultStatus']) {
+    const e = $(id);
+    e.textContent = text;
+    e.className = `print-status ${kind}`;
   }
-  state.lastStrip = { stripJpg, sheetJpg, stripUrl: URL.createObjectURL(stripJpg), sheetUrl: URL.createObjectURL(sheetJpg), stamp: state.takenAt || new Date() };
-  $('reviewStrip').src = state.lastStrip.stripUrl;
-  $('reviewSheet').src = state.lastStrip.sheetUrl;
-  return true;
 }
 
-function setPrintStatus(text, kind = '') {
-  const el = $('printStatus');
-  el.textContent = text;
-  el.className = `print-status ${kind}`;
-}
-
-async function finishSession() {
+let resultUrl = null;
+async function showResult() {
   $('shareMenu').hidden = true;
-  setPrintStatus('Developing…');
-  syncReviewSelects();
-  await buildOutputs();
-  const dlg = $('review');
-  openDialog(dlg);
-
+  setStatus('Developing…');
+  $('resultProject').textContent = P().name;
+  const out = await buildOutputs();
+  if (resultUrl) URL.revokeObjectURL(resultUrl);
+  resultUrl = URL.createObjectURL(out.cardJpg);
+  $('resultImg').src = resultUrl;
+  $('result').dataset.kind = $('stripHolder').dataset.kind;
+  openDialog($('result'));
   state.pendingPrint = false;
-  if (settings.autoPrint && state.printer.connected && state.printer.ready) {
-    await printSheet();
-  } else if (settings.autoPrint && state.printer.server) {
-    // Remember it: the moment a Wi-Fi or Bluetooth printer turns up, it prints.
+  if (device.autoPrint && state.printer.connected && state.printer.ready) {
+    await printCard();
+  } else if (device.autoPrint && state.printer.server) {
     state.pendingPrint = true;
-    setPrintStatus(
+    setStatus(
       state.printer.connected
         ? `Printer isn't ready (${(state.printer.reasons || []).join(', ') || state.printer.state}). It will print as soon as it is.`
-        : 'Looking for a Wi-Fi or Bluetooth printer… your strip will print as soon as one is found. You can share or save it now.',
+        : 'Looking for a Wi-Fi or Bluetooth printer… your card will print as soon as one is found.',
     );
     watchForPrinter();
   } else {
-    setPrintStatus('Ready to share, save or print.');
+    setStatus('Ready to share, save or print.');
   }
 }
-
-// While a strip is waiting, check for printers more often.
-let printerWatch = null;
-function watchForPrinter() {
-  clearInterval(printerWatch);
-  printerWatch = setInterval(() => {
-    if (!state.pendingPrint) clearInterval(printerWatch);
-    else if (!state.busy) refreshPrinter();
-  }, 4000);
-}
-
-async function printSheet() {
-  if (!state.lastStrip || state.printing) return;
-  state.printing = true;
-  const btn = $('printNow');
-  btn.disabled = true;
-  try {
-    if (state.printer.connected) {
-      setPrintStatus(`Sending to ${state.printer.name || 'printer'}…`);
-      setChip('busy', 'Printing…');
-      await printViaServer(await sheetForPrinter(), settings.copies);
-      setPrintStatus(`Printing ${settings.copies} sheet${settings.copies > 1 ? 's' : ''} on ${describePaper(state.printer.paper)} paper (${settings.copies * 2} strips) on ${state.printer.name || 'your printer'} — cut down the middle.`, 'ok');
-    } else if (isMobile && canShareFiles(sheetFile())) {
-      // Phones/tablets: the share sheet has Print (AirPrint / Mopria) and sizes photos properly.
-      setPrintStatus('Choose Print, then 4×6 photo paper.');
-      await shareFile(sheetFile());
-      setPrintStatus('Sent to the share sheet.');
-    } else {
-      setPrintStatus('Opening print dialog — choose 4×6 photo paper, borderless, 100% scale.');
-      await printViaBrowser(state.lastStrip.sheetJpg);
-      setPrintStatus('Sent to the print dialog.');
-    }
-  } catch (err) {
-    setPrintStatus(`Couldn't print: ${err.message}`, 'err');
-  } finally {
-    state.printing = false;
-    btn.disabled = false;
-    refreshPrinter();
-  }
-}
-
-function fileName(kind) {
-  const d = state.lastStrip?.stamp || new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `selfie-studio-${kind}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`;
-}
-
-// ---------------------------------------------------------------------------
-// Sharing: the system share sheet (WhatsApp, AirDrop, Messages, Instagram…)
-// where the browser supports sending files, otherwise a small menu.
 
 const SHARE_TEXT = 'Made with Selfie Studio by Storitellah ✨';
 
-async function shareStrip() {
-  if (!state.lastStrip) return;
-  const file = stripFile();
+async function shareCard() {
+  if (!state.shots.some(Boolean)) return;
+  const out = await buildOutputs();
+  const file = cardFile(out);
   if (canShareFiles(file)) {
     try {
-      await navigator.share({ files: [file], title: 'My photo strip', text: SHARE_TEXT });
+      await navigator.share({ files: [file], title: P().name, text: SHARE_TEXT });
       return;
     } catch (err) {
       if (err.name === 'AbortError') return;
     }
   }
-  $('shareMenu').hidden = !$('shareMenu').hidden;
+  if (!$('result').open) await showResult();
+  $('shareMenu').hidden = false;
 }
 
-async function stripAsPng() {
-  const img = await createImageBitmap(state.lastStrip.stripJpg);
+async function cardAsPng() {
+  const out = await buildOutputs();
+  const img = await createImageBitmap(out.cardJpg);
   const c = document.createElement('canvas');
   c.width = img.width;
   c.height = img.height;
@@ -617,21 +570,22 @@ async function stripAsPng() {
   return blob;
 }
 
-async function copyStrip() {
+async function copyCard() {
   if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('copy not supported');
   // Safari wants the promise handed over synchronously inside the click.
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': stripAsPng() })]);
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': cardAsPng() })]);
 }
 
 async function shareVia(kind) {
-  if (!state.lastStrip) return;
-  if (kind === 'save') return saveFile(stripFile(), state.lastStrip.stripUrl);
+  const out = await buildOutputs();
+  if (kind === 'save') return saveFile(cardFile(out));
+  if (kind === 'sheet') return saveFile(sheetFile(out));
   if (kind === 'copy') {
     try {
-      await copyStrip();
-      showToast('Strip copied — paste it anywhere.');
+      await copyCard();
+      toast('Card copied. Paste it anywhere.');
     } catch {
-      showToast("This browser can't copy images. Use “save to this device” instead.");
+      toast("This browser can't copy images. Use “save to this device” instead.");
     }
     return;
   }
@@ -639,133 +593,33 @@ async function shareVia(kind) {
     // WhatsApp links can't carry a photo, so copy it first, then open the chat picker.
     let copied = false;
     try {
-      await copyStrip();
+      await copyCard();
       copied = true;
     } catch {
-      saveFile(stripFile(), state.lastStrip.stripUrl);
+      saveFile(cardFile(out));
     }
     window.open(`https://wa.me/?text=${encodeURIComponent(SHARE_TEXT)}`, '_blank', 'noopener');
-    showToast(copied ? 'Strip copied — pick a chat and paste it in (⌘V / Ctrl+V).' : 'Strip saved — attach it in your WhatsApp chat.');
+    toast(copied ? 'Card copied. Pick a chat and paste it in (⌘V / Ctrl+V).' : 'Card saved. Attach it in your WhatsApp chat.');
   }
 }
 
-function stripFile() {
-  return new File([state.lastStrip.stripJpg], fileName('strip'), { type: 'image/jpeg' });
-}
-
-function sheetFile() {
-  return new File([state.lastStrip.sheetJpg], fileName('4x6'), { type: 'image/jpeg' });
-}
-
-async function shareFile(file) {
-  try {
-    await navigator.share({ files: [file], title: 'Selfie Studio' });
-  } catch (err) {
-    if (err.name !== 'AbortError') throw err; // closing the sheet is fine
-  }
-}
-
-/**
- * Save a photo. Phones and tablets open the share sheet so people can tap
- * "Save Image" straight into Photos; everything else downloads the JPG.
- */
-async function saveFile(file, url) {
-  if (isMobile && canShareFiles(file)) {
-    try {
-      await shareFile(file);
-      return;
-    } catch {
-      /* fall back to a download */
-    }
-  }
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  a.rel = 'noopener';
-  document.body.append(a);
-  a.click();
-  a.remove();
-}
-
-function syncReviewSelects() {
-  const look = $('reviewLook');
-  if (!look.options.length) {
-    for (const g of GROUPS) {
-      const og = document.createElement('optgroup');
-      og.label = g.label;
-      for (const l of LOOKS.filter((x) => x.group === g.id)) og.append(new Option(l.name, l.id));
-      look.append(og);
-    }
-    for (const bd of Object.values(BACKDROPS)) $('reviewBackdrop').append(new Option(bd.label, bd.id));
-  }
-  look.value = settings.look;
-  $('reviewBackdrop').value = settings.backdrop;
-  $('reviewTilt').checked = settings.tilt;
-  $('reviewFrame').value = settings.frame || '';
-  $('reviewPostage').checked = settings.postage;
-  $('reviewShape').value = settings.stampShape;
-  $('reviewStampText').value = settings.stampText;
-  syncStampUi();
-  $('reviewCaption').value = settings.caption;
-}
-
-async function restyleFromReview() {
-  selectLook($('reviewLook').value);
-  selectBackdrop($('reviewBackdrop').value);
-  settings.tilt = $('reviewTilt').checked;
-  await selectFrame($('reviewFrame').value || null);
-  $('tilt').checked = settings.tilt;
-  settings.postage = $('reviewPostage').checked;
-  $('postage').checked = settings.postage;
-  settings.stampShape = $('reviewShape').value;
-  settings.stampText = $('reviewStampText').value;
-  $('stampText').value = settings.stampText;
-  syncStampUi();
-  settings.caption = $('reviewCaption').value;
-  $('caption').value = settings.caption;
-  persist();
-  state.activeGroup = getLook(settings.look).group;
-  buildLookPicker();
-  setPrintStatus('Re-developing…');
-  if (await buildOutputs()) setPrintStatus('Updated. Press Print for a copy with this look.');
+async function cardAction(action) {
+  if (action === 'share') return shareCard();
+  if (action === 'save') return saveFile(cardFile(await buildOutputs()));
+  if (action === 'print') return printCard();
 }
 
 // ---------------------------------------------------------------------------
-// Printer status + settings dialog
+// Printing
 
-function setChip(kind, text) {
-  const chip = $('printerChip');
-  chip.dataset.state = kind;
-  chip.querySelector('.chip-label').textContent = text;
+let printerWatch = null;
+function watchForPrinter() {
+  clearInterval(printerWatch);
+  printerWatch = setInterval(() => {
+    if (!state.pendingPrint) clearInterval(printerWatch);
+    else if (!state.busy) refreshPrinter();
+  }, 4000);
 }
-
-const TRANSPORT = { wifi: 'Wi-Fi', bluetooth: 'Bluetooth', usb: 'USB', network: 'network' };
-
-async function refreshPrinter() {
-  const p = await getPrinterStatus();
-  const wasReady = state.printer.connected && state.printer.ready;
-  state.printer = p;
-  const via = TRANSPORT[p.transport] ? ` · ${TRANSPORT[p.transport]}` : '';
-  if (!p.server) setChip('idle', 'connect a printer');
-  else if (p.connected && p.ready) setChip('ready', `${p.name || 'Printer'}${via} · ready`);
-  else if (p.connected) setChip('error', `${p.name || 'Printer'} · ${p.reasons?.[0] || p.state}`);
-  else setChip('idle', p.uri ? 'printer offline' : 'looking for printers…');
-
-  // A printer just appeared: print whatever is waiting.
-  if (p.connected && p.ready && state.pendingPrint && settings.autoPrint && state.lastStrip && !state.printing) {
-    state.pendingPrint = false;
-    showToast(`Found ${p.name || 'a printer'}${via} — printing your strip!`);
-    printSheet();
-  } else if (p.connected && p.ready && !wasReady && p.name && printerChecked && view === 'studio') {
-    showToast(`Printer connected: ${p.name}${via}`);
-  }
-  printerChecked = true;
-  return p;
-}
-let printerChecked = false;
-
-// ---------------------------------------------------------------------------
-// Print layout at the printer's own paper size, and the test print
 
 function printerPaper() {
   const p = state.printer.paper;
@@ -774,21 +628,92 @@ function printerPaper() {
 
 /** The sheet sized for the connected printer (e.g. 100×148 mm on a Canon SELPHY). */
 async function sheetForPrinter() {
+  const out = await buildOutputs();
   const paper = printerPaper();
   const is4x6 = !paper || (Math.abs(paper.w - 4) < 0.04 && Math.abs(paper.h - 6) < 0.04);
-  if (is4x6) return state.lastStrip.sheetJpg;
+  if (is4x6) return out.sheetJpg;
   const key = `${paper.w}x${paper.h}`;
-  if (state.lastStrip.printKey === key) return state.lastStrip.printJpg;
-  const strip = await createImageBitmap(state.lastStrip.stripJpg);
-  const sheet = renderSheet(strip, { backdrop: settings.backdrop, dpi: PRINT_DPI, paper });
-  strip.close?.();
+  if (out.printKey === key) return out.printJpg;
+  const card = await createImageBitmap(out.cardJpg);
+  const sheet = renderSheet(card, { format: S().format, backdrop: S().backdrop, dpi: PRINT_DPI, paper });
+  card.close?.();
   const jpg = await canvasToJpeg(sheet, { dpi: PRINT_DPI, quality: 0.95 });
   releaseCanvas(sheet);
-  Object.assign(state.lastStrip, { printKey: key, printJpg: jpg });
+  Object.assign(out, { printKey: key, printJpg: jpg });
   return jpg;
 }
 
-/** A small, recognisable test sheet: colour bars, numbers and the date. */
+async function printCard() {
+  if (!state.shots.some(Boolean) || state.printing) return;
+  state.printing = true;
+  const buttons = document.querySelectorAll('[data-action="print"]');
+  buttons.forEach((b) => (b.disabled = true));
+  try {
+    const out = await buildOutputs();
+    const F = getFormat(S().format);
+    if (state.printer.connected) {
+      setStatus(`Sending to ${state.printer.name || 'printer'}…`);
+      setChip('busy', 'Printing…');
+      await printViaServer(await sheetForPrinter(), device.copies);
+      const what = F.perSheet === 2 ? ` (${device.copies * 2} strips, cut down the middle)` : '';
+      setStatus(`Printing ${device.copies} sheet${device.copies > 1 ? 's' : ''} on ${describePaper(state.printer.paper)} paper${what} on ${state.printer.name || 'your printer'}.`, 'ok');
+    } else if (isMobile && canShareFiles(sheetFile(out))) {
+      setStatus('Choose Print, then 4×6 photo paper.');
+      await shareFile(sheetFile(out));
+      setStatus('Sent to the share sheet.');
+    } else {
+      setStatus('Opening print dialog: choose 4×6 photo paper, borderless, 100% scale.');
+      await printViaBrowser(out.sheetJpg);
+      setStatus('Sent to the print dialog.');
+    }
+  } catch (err) {
+    setStatus(`Couldn't print: ${err.message}`, 'err');
+  } finally {
+    state.printing = false;
+    syncCardActions();
+    buttons.forEach((b) => (b.disabled = false));
+    refreshPrinter();
+  }
+}
+
+function setChip(kind, text) {
+  const chip = $('printerChip');
+  chip.dataset.state = kind;
+  chip.querySelector('.chip-label').textContent = text;
+  chip.title = text;
+}
+
+const TRANSPORT = { wifi: 'Wi-Fi', bluetooth: 'Bluetooth', usb: 'USB', network: 'network' };
+let printerChecked = false;
+
+async function refreshPrinter() {
+  const p = await getPrinterStatus();
+  const wasReady = state.printer.connected && state.printer.ready;
+  state.printer = p;
+  const via = TRANSPORT[p.transport] ? ` · ${TRANSPORT[p.transport]}` : '';
+  if (!p.server) setChip('idle', 'print');
+  else if (p.connected && p.ready) setChip('ready', `${p.name || 'Printer'}${via}`);
+  else if (p.connected) setChip('error', `${p.name || 'Printer'} · ${p.reasons?.[0] || p.state}`);
+  else setChip('idle', p.uri ? 'printer offline' : 'finding printer…');
+
+  if (p.connected && p.ready && state.pendingPrint && device.autoPrint && state.shots.some(Boolean) && !state.printing) {
+    state.pendingPrint = false;
+    toast(`Found ${p.name || 'a printer'}${via}. Printing your card!`);
+    printCard();
+  } else if (p.connected && p.ready && !wasReady && p.name && printerChecked && state.view === 'studio') {
+    toast(`Printer connected: ${p.name}${via}`);
+  }
+  printerChecked = true;
+  return p;
+}
+
+function describePaper(p) {
+  if (!p?.wmm) return '4×6 in';
+  if (Math.abs(p.wmm - 101.6) < 1 && Math.abs(p.hmm - 152.4) < 1) return '4×6 in';
+  return `${p.wmm}×${p.hmm} mm`;
+}
+
+/** A recognisable test sheet: colour bars, numbers and the date. */
 async function testSheet() {
   const shots = ['#ff6b5b', '#ffc928', '#4cc38a', '#7fd3ff'].map((colour, i) => {
     const c = document.createElement('canvas');
@@ -808,8 +733,8 @@ async function testSheet() {
     g.fillText(i === 0 ? 'test print ✓' : ['colour', 'edges', 'cut ↕'][i - 1], c.width / 2, c.height * 0.81);
     return c;
   });
-  await document.fonts?.load(`italic 600 40px ${FONTS.caption}`).catch(() => {});
-  const strip = renderStrip(shots, { look: getLook('natural'), backdrop: 'white', caption: 'Selfie Studio test', stamp: formatStamp(new Date()), dpi: 300, placeholder: false });
+  await loadFonts();
+  const strip = renderCard(shots, { format: 'classic', look: getLook('natural'), backdrop: 'white', caption: 'Selfie Studio test', stamp: formatStamp(new Date()), dpi: 300, placeholder: false });
   shots.forEach(releaseCanvas);
   const sheet = renderSheet(strip, { backdrop: 'white', dpi: PRINT_DPI, paper: printerPaper() });
   releaseCanvas(strip);
@@ -842,14 +767,8 @@ async function checkTypedPrinter() {
   $('printerDetail').textContent = `Checking ${uri}…`;
   const r = await checkPrinter(uri).catch((err) => ({ ok: false, message: err.message }));
   $('printerDetail').textContent = r.ok
-    ? `✓ Found ${r.model || r.name || 'a printer'} — ${r.ready ? 'ready' : r.reasons?.join(', ') || r.state}${r.paper ? ` · paper ${describePaper(r.paper)}` : ''}. Press “use this printer”.`
+    ? `✓ Found ${r.model || r.name || 'a printer'}: ${r.ready ? 'ready' : r.reasons?.join(', ') || r.state}${r.paper ? ` · paper ${describePaper(r.paper)}` : ''}. Press “use this printer”.`
     : `✗ Couldn't reach ${uri}: ${r.message}`;
-}
-
-function describePaper(p) {
-  if (!p?.wmm) return '4×6 in';
-  if (Math.abs(p.wmm - 101.6) < 1 && Math.abs(p.hmm - 152.4) < 1) return '4×6 in';
-  return `${p.wmm}×${p.hmm} mm`;
 }
 
 async function openPrinterDialog() {
@@ -859,23 +778,21 @@ async function openPrinterDialog() {
   $('printerDetail').textContent = !p.server
     ? "This is the website version. Websites can't reach printers on your home Wi-Fi, so install Selfie Studio on your computer (below) to print automatically. From this page, Print uses your device's own print dialog."
     : p.connected
-      ? `Connected${via}: ${p.model || p.name} — ${p.ready ? 'ready' : p.reasons?.join(', ') || p.state} · paper ${describePaper(p.paper)}${p.source === 'auto' ? ' · found automatically' : ''}`
+      ? `Connected${via}: ${p.model || p.name} (${p.ready ? 'ready' : p.reasons?.join(', ') || p.state}) · paper ${describePaper(p.paper)}${p.source === 'auto' ? ' · found automatically' : ''}`
       : p.message || 'Not connected.';
   $('testPrint').disabled = !(p.connected && p.ready);
   $('testPrint').hidden = !p.server;
   $('getApp').hidden = !!p.server;
   for (const id of ['printerList', 'scanPrinters', 'printerUri', 'checkPrinterBtn', 'borderless', 'useAuto', 'savePrinter']) {
-    const el = $(id).closest('.uri-row') || $(id).closest('label') || $(id);
-    el.hidden = !p.server;
+    const node = $(id).closest('.uri-row') || $(id).closest('label') || $(id);
+    node.hidden = !p.server;
   }
-  for (const h of $('printerDialog').querySelectorAll('h3:not(.get-app h3)')) h.hidden = !p.server;
-  $('printerDialog').querySelector('.printer-form > .small-print').hidden = !p.server;
+  for (const h of dlg.querySelectorAll('h3:not(.get-app h3)')) h.hidden = !p.server;
+  dlg.querySelector('.printer-form > .small-print').hidden = !p.server;
   $('printerUri').value = p.source === 'manual' ? p.uri : '';
   $('borderless').checked = p.borderless !== false;
-  for (const id of ['scanPrinters', 'useAuto', 'savePrinter', 'printerUri', 'borderless', 'checkPrinterBtn']) $(id).disabled = !p.server;
   openDialog(dlg);
   if (p.server) scan(false);
-  else $('printerList').innerHTML = '<li class="muted">Printer discovery needs the booth server.</li>';
 }
 
 async function scan(refresh) {
@@ -886,20 +803,12 @@ async function scan(refresh) {
     list.innerHTML = '';
     if (!printers.length) list.innerHTML = '<li class="muted">No printers answered. Make sure the printer is on the same Wi-Fi.</li>';
     for (const pr of printers) {
-      const li = document.createElement('li');
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.setAttribute('aria-pressed', String(pr.uri === state.printer.uri));
-      b.innerHTML = '<span></span><small></small>';
-      b.querySelector('span').textContent = pr.name;
-      b.querySelector('small').textContent = pr.uri;
-      b.onclick = () => ($('printerUri').value = pr.uri);
-      li.append(b);
-      list.append(li);
+      const b = el('button', { type: 'button', 'aria-pressed': String(pr.uri === state.printer.uri), onclick: () => ($('printerUri').value = pr.uri) }, el('span', { text: pr.name }), el('small', { text: pr.uri }));
+      list.append(el('li', {}, b));
     }
   } catch (err) {
-    list.innerHTML = `<li class="muted"></li>`;
-    list.firstChild.textContent = err.message;
+    list.innerHTML = '';
+    list.append(el('li', { class: 'muted', text: err.message }));
   }
 }
 
@@ -913,32 +822,570 @@ async function savePrinter(uri) {
 }
 
 // ---------------------------------------------------------------------------
+// Panel: templates
+
+const thumbUrls = new Map(); // template id → object URL
+const thumbQueue = [];
+let thumbBusy = false;
+
+function templatePreview(t, img) {
+  if (thumbUrls.has(t.id)) {
+    img.src = thumbUrls.get(t.id);
+    return;
+  }
+  thumbQueue.push([t, img]);
+  if (!thumbBusy) drainThumbs();
+}
+
+async function drainThumbs() {
+  thumbBusy = true;
+  await loadFonts();
+  while (thumbQueue.length) {
+    const [t, img] = thumbQueue.shift();
+    if (!thumbUrls.has(t.id)) {
+      const F = getFormat(t.style.format);
+      const dpi = Math.round(260 / F.size.h);
+      const frameImage = t.style.frame ? await loadFrame(t.style.frame) : null;
+      const card = renderCard(sampleShots(F.shots, TEMPLATES.indexOf(t) % 6, 360, 270), {
+        ...t.style,
+        look: getLook(t.style.look),
+        frameImage,
+        caption: t.ideas[0] || '',
+        stampText: t.style.postage ? 'Selfie' : '',
+        stampValues: t.style.postage ? ['25'] : [],
+        stamp: formatStamp(new Date(2026, 5, 6, 16, 20)),
+        dpi,
+      });
+      const blob = await canvasToJpeg(card, { quality: 0.86 });
+      releaseCanvas(card);
+      thumbUrls.set(t.id, URL.createObjectURL(blob));
+    }
+    img.src = thumbUrls.get(t.id);
+    await new Promise((r) => requestAnimationFrame(r));
+  }
+  thumbBusy = false;
+}
+
+function buildTemplateGrid(grid, groups, groupKey, onPick, selectedId) {
+  groups.innerHTML = '';
+  for (const g of TEMPLATE_GROUPS) {
+    groups.append(
+      el('button', {
+        type: 'button',
+        role: 'tab',
+        'aria-selected': String(state[groupKey] === g.id),
+        text: g.label,
+        onclick: () => {
+          state[groupKey] = g.id;
+          buildTemplateGrid(grid, groups, groupKey, onPick, selectedId);
+        },
+      }),
+    );
+  }
+  grid.innerHTML = '';
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      io.unobserve(e.target);
+      const t = getTemplate(e.target.dataset.template);
+      templatePreview(t, e.target.querySelector('img'));
+    }
+  }, { rootMargin: '200px' }) : null;
+  for (const t of TEMPLATES.filter((x) => state[groupKey] === 'all' || x.group === state[groupKey])) {
+    const F = getFormat(t.style.format);
+    const card = el(
+      'button',
+      { type: 'button', class: 'template-card', role: 'option', 'aria-selected': String(t.id === selectedId()), dataset: { template: t.id, kind: F.size.w > F.size.h ? 'wide' : F.perSheet === 2 ? 'strip' : 'card' }, onclick: () => onPick(t.id) },
+      el('span', { class: 'template-thumb' }, el('img', { alt: '', loading: 'lazy' })),
+      el('span', { class: 'template-name', text: t.name }),
+      el('span', { class: 'template-meta', text: F.name.toLowerCase() }),
+    );
+    grid.append(card);
+    if (io) io.observe(card);
+    else templatePreview(t, card.querySelector('img'));
+  }
+}
+
+function syncTemplateSelection() {
+  const active = projects.matchesTemplate(P()) ? P().template : null;
+  for (const c of document.querySelectorAll('#templateGrid .template-card')) c.setAttribute('aria-selected', String(c.dataset.template === active));
+}
+
+function buildTemplatesPanel() {
+  $('templateCount').textContent = `${TEMPLATES.length} ready to go`;
+  buildTemplateGrid($('templateGrid'), $('templateGroups'), 'templateGroup', (id) => {
+    projects.applyTemplate(id);
+    toast(`Template: ${getTemplate(id).name}. Captions are up to you; try an idea under style.`, 3500);
+  }, () => (projects.matchesTemplate(P()) ? P().template : null));
+}
+
+// ---------------------------------------------------------------------------
+// Panel: style (layout, paper, caption, frame, tilt, stamps)
+
+function buildFormatPicker() {
+  const wrap = $('formatPicker');
+  wrap.innerHTML = '';
+  for (const F of FORMAT_LIST) {
+    const c = document.createElement('canvas');
+    const L = cardLayout(F, 9);
+    const k = 2;
+    c.width = L.W * k;
+    c.height = L.H * k;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#1d1b19';
+    for (const f of L.frames) g.fillRect(f.x * k, f.y * k, f.w * k, f.h * k);
+    wrap.append(
+      el(
+        'button',
+        { type: 'button', class: 'format-btn', role: 'radio', dataset: { format: F.id }, title: `${F.name} · ${F.note}`, onclick: () => projects.updateStyle({ format: F.id }) },
+        el('span', { class: 'format-icon' }, c),
+        el('span', { class: 'format-name', text: F.name }),
+        el('span', { class: 'format-note', text: F.note }),
+      ),
+    );
+  }
+}
+
+function buildSwatches(container, current, onPick) {
+  container.innerHTML = '';
+  for (const bd of Object.values(BACKDROPS)) {
+    const b = el('button', { type: 'button', class: 'swatch', role: 'radio', 'aria-checked': String(bd.id === current), title: bd.label, 'aria-label': bd.label, onclick: () => onPick(bd.id) }, el('i', { style: `background:${bd.paper}` }), el('span', { text: bd.label }));
+    container.append(b);
+  }
+}
+
+function buildFontPicker(container, current, onPick) {
+  container.innerHTML = '';
+  for (const [id, f] of Object.entries(CAPTION_FONTS)) {
+    container.append(el('button', { type: 'button', role: 'radio', 'aria-checked': String(id === current), title: f.label, style: `font-family:${f.family};font-weight:${f.weight.replace('italic ', '')};font-style:${f.weight.includes('italic') ? 'italic' : 'normal'}`, text: f.upper ? 'AA' : 'Aa', onclick: () => onPick(id) }));
+  }
+}
+
+const GENERIC_IDEAS = ['Best day ever', 'Us', 'Say cheese!', 'Good times'];
+function buildCaptionIdeas() {
+  const t = getTemplate(P().template);
+  const ideas = (t?.ideas?.length ? t.ideas : GENERIC_IDEAS).slice(0, 4);
+  const wrap = $('captionIdeas');
+  wrap.innerHTML = '';
+  for (const idea of ideas) {
+    wrap.append(
+      el('button', {
+        type: 'button',
+        class: 'idea',
+        text: idea,
+        onclick: () => {
+          $('caption').value = idea;
+          projects.updateText({ caption: idea });
+        },
+      }),
+    );
+  }
+}
+
+function buildFramePicker() {
+  const wrap = $('framePicker');
+  wrap.innerHTML = '';
+  for (const f of [{ id: '', name: 'No frame' }, ...FRAMES]) {
+    const b = el('button', { type: 'button', class: 'frame-btn', role: 'radio', title: f.name, 'aria-label': f.name, dataset: { frame: f.id }, onclick: () => projects.updateStyle({ frame: f.id || null }) });
+    b.append(f.src ? el('img', { src: f.src, alt: '' }) : document.createTextNode('none'));
+    wrap.append(b);
+  }
+}
+
+async function syncFrame() {
+  const id = S().frame;
+  state.frameImg = await loadFrame(id);
+  for (const b of document.querySelectorAll('[data-frame]')) b.setAttribute('aria-checked', String((b.dataset.frame || null) === (id || null)));
+  refreshCard();
+}
+
+function syncStylePanel() {
+  const s = S();
+  for (const b of document.querySelectorAll('[data-format]')) b.setAttribute('aria-checked', String(b.dataset.format === s.format));
+  buildSwatches($('backdrops'), s.backdrop, (id) => projects.updateStyle({ backdrop: id }));
+  buildFontPicker($('captionFonts'), s.captionFont, (id) => projects.updateStyle({ captionFont: id }));
+  $('tilt').checked = s.tilt;
+  $('postage').checked = s.postage;
+  $('stampOptions').hidden = !s.postage;
+  for (const b of document.querySelectorAll('#stampOptions [data-shape]')) b.setAttribute('aria-checked', String(b.dataset.shape === s.stampShape));
+  document.documentElement.dataset.backdrop = s.backdrop;
+}
+
+function syncTextFields() {
+  for (const id of ['caption', 'stampText', 'stampValues']) if (document.activeElement !== $(id)) $(id).value = X()[id];
+  buildCaptionIdeas();
+}
+
+// ---------------------------------------------------------------------------
+// Panel: looks
+
+const thumbs = new Map();
+function buildLookPicker() {
+  const tabs = $('lookTabs');
+  tabs.innerHTML = '';
+  for (const g of GROUPS) {
+    tabs.append(
+      el('button', {
+        type: 'button',
+        role: 'tab',
+        text: g.label,
+        'aria-selected': String(g.id === state.lookGroup),
+        onclick: () => {
+          state.lookGroup = g.id;
+          buildLookPicker();
+        },
+      }),
+    );
+  }
+  const list = $('looks');
+  list.innerHTML = '';
+  thumbs.clear();
+  const a = slotAspect();
+  for (const look of LOOKS.filter((l) => l.group === state.lookGroup)) {
+    const c = document.createElement('canvas');
+    c.width = 168;
+    c.height = Math.round(168 / a);
+    const b = el('button', { type: 'button', class: 'look', role: 'option', 'aria-selected': String(look.id === S().look), dataset: { look: look.id }, onclick: () => projects.updateStyle({ look: look.id }) }, c, el('span', { text: look.name }));
+    list.append(b);
+    thumbs.set(look.id, c);
+  }
+  updateThumbs();
+}
+
+function updateThumbs() {
+  const live = state.video.readyState >= 2;
+  const sample = live ? null : sampleShots(1, 2, 336, Math.round(336 / slotAspect()))[0];
+  for (const [id, c] of thumbs) {
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    if (live) drawVideo(ctx, c.width, c.height);
+    else ctx.drawImage(sample, 0, 0, c.width, c.height);
+    applyLook(ctx, c.width, c.height, getLook(id), { seed: 3 });
+  }
+}
+setInterval(() => state.view === 'studio' && device.tab === 'look' && updateThumbs(), 1500);
+
+function syncLooks() {
+  for (const b of $('looks').children) b.setAttribute('aria-selected', String(b.dataset.look === S().look));
+}
+
+// ---------------------------------------------------------------------------
+// Panel: stickers
+
+function buildStickerShelves() {
+  const wrap = $('stickerShelves');
+  wrap.innerHTML = '';
+  const px = Math.round(72 * Math.min(3, window.devicePixelRatio || 1));
+  for (const g of STICKER_GROUPS) {
+    const grid = el('div', { class: 'sticker-grid', role: 'group', 'aria-label': g.label });
+    for (const id of g.ids) {
+      const s = getSticker(id);
+      const b = el('button', {
+        type: 'button',
+        class: 'sticker-btn',
+        title: s.name,
+        'aria-label': s.name,
+        dataset: { sticker: s.id },
+        onclick: () => {
+          const on = S().stickers.includes(s.id);
+          b.classList.remove('pop');
+          void b.offsetWidth;
+          if (!on) b.classList.add('pop');
+          projects.updateStyle({ stickers: on ? S().stickers.filter((x) => x !== s.id) : [...S().stickers, s.id] });
+        },
+      });
+      b.append(stickerIcon(s.id, px));
+      grid.append(b);
+    }
+    wrap.append(el('p', { class: 'field-label', text: g.label.toLowerCase() }), grid);
+  }
+  syncStickers();
+}
+
+function syncStickers() {
+  for (const b of document.querySelectorAll('[data-sticker]')) b.setAttribute('aria-pressed', String(S().stickers.includes(b.dataset.sticker)));
+}
+
+// ---------------------------------------------------------------------------
+// Film roll
+
+let rollUrls = [];
+async function renderRoll() {
+  const list = $('rollList');
+  const sessions = await projects.sessions();
+  rollUrls.forEach((u) => URL.revokeObjectURL(u));
+  rollUrls = [];
+  list.innerHTML = '';
+  $('rollCount').textContent = sessions.length ? `${sessions.length} card${sessions.length > 1 ? 's' : ''}` : '';
+  $('rollZip').hidden = !sessions.length;
+  if (!sessions.length) {
+    list.append(el('p', { class: 'roll-empty', text: 'Cards you make in this project collect here.' }));
+    return;
+  }
+  for (const s of sessions) {
+    const url = s.thumb ? URL.createObjectURL(s.thumb) : '';
+    if (url) rollUrls.push(url);
+    const item = el(
+      'div',
+      { class: 'roll-item', role: 'option', 'aria-selected': String(state.session?.id === s.id) },
+      el('button', { type: 'button', class: 'roll-open', title: new Date(s.takenAt).toLocaleString(), 'aria-label': `Open card from ${new Date(s.takenAt).toLocaleString()}`, onclick: () => openSession(s) }, url ? el('img', { src: url, alt: '' }) : el('span', { text: '…' })),
+      el('button', { type: 'button', class: 'roll-del', title: 'Delete this card', 'aria-label': 'Delete this card', onclick: () => deleteSession(s) }, icon('close')),
+    );
+    list.append(item);
+  }
+}
+
+async function openSession(s) {
+  if (state.busy) return;
+  const shots = await Promise.all(s.shots.map((b, i) => decodeBlob(`${s.id}:${i}`, b)));
+  state.shots = shots;
+  state.session = s;
+  state.takenAt = new Date(s.takenAt);
+  setDots(shots.length);
+  refreshCard();
+  renderRoll();
+}
+
+async function deleteSession(s) {
+  if (!(await ask({ title: 'Delete this card?', body: 'Its photos are removed from this project and its zine.', ok: 'delete', danger: true }))) return;
+  await projects.removeSession(s.id);
+  if (state.session?.id === s.id) clearShots();
+}
+
+/** Every card in a project, rendered at full size, in one ZIP. */
+async function downloadAll(project = P()) {
+  const sessions = await projects.sessions(project.id);
+  if (!sessions.length) return toast('No cards in this project yet.');
+  toast(`Preparing ${sessions.length} card${sessions.length > 1 ? 's' : ''}…`, 60000);
+  await loadFonts();
+  const s = project.style;
+  const frameImage = s.frame ? await loadFrame(s.frame) : null;
+  const files = [];
+  for (const [n, sess] of sessions.entries()) {
+    const shots = await Promise.all(sess.shots.map((b, i) => decodeBlob(`${sess.id}:${i}`, b)));
+    const card = renderCard(shots, {
+      ...s,
+      look: getLook(s.look),
+      caption: project.text.caption,
+      stampText: project.text.stampText,
+      stampValues: parseStampValues(project.text.stampValues),
+      frameImage,
+      stamp: formatStamp(new Date(sess.takenAt)),
+      dpi: DOWNLOAD_DPI,
+      placeholder: false,
+    });
+    const jpg = await canvasToJpeg(card, { dpi: DOWNLOAD_DPI, quality: 0.93 });
+    releaseCanvas(card);
+    files.push({ name: `${slug(project.name)}-${String(sessions.length - n).padStart(3, '0')}.jpg`, data: new Uint8Array(await jpg.arrayBuffer()), date: new Date(sess.takenAt) });
+  }
+  const zip = buildZip(files.reverse());
+  await saveFile(new File([zip], `${slug(project.name)}-cards.zip`, { type: 'application/zip' }));
+  toast(`Downloaded ${files.length} card${files.length > 1 ? 's' : ''}.`);
+}
+
+// ---------------------------------------------------------------------------
+// Projects: tabs, library, new project, backup
+
+function renderTabs() {
+  const nav = $('projectTabs');
+  nav.innerHTML = '';
+  const open = projects.openTabs();
+  for (const p of open) {
+    const active = p.id === P().id;
+    const tab = el(
+      'div',
+      { class: 'ptab', 'aria-current': active ? 'page' : null },
+      el('button', {
+        type: 'button',
+        class: 'ptab-name',
+        text: p.name,
+        title: active ? `${p.name} · double-click to rename` : p.name,
+        onclick: () => projects.switchTo(p.id),
+        ondblclick: () => renameProject(p),
+      }),
+      open.length > 1 ? el('button', { type: 'button', class: 'ptab-close', 'aria-label': `Close ${p.name}`, title: 'Close tab (the project stays saved)', onclick: () => projects.closeTab(p.id) }, icon('close')) : null,
+    );
+    nav.append(tab);
+  }
+  nav.append(el('button', { type: 'button', class: 'ptab-add', 'aria-label': 'New project', title: 'New project', text: '+', onclick: openNewProject }));
+  nav.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+
+async function renameProject(p) {
+  const name = await ask({ title: 'Rename project', input: p.name, ok: 'rename' });
+  if (name) await projects.rename(p.id, name);
+}
+
+let libraryUrls = [];
+async function renderLibrary() {
+  const grid = $('projectGrid');
+  const all = await projects.listAll();
+  libraryUrls.forEach((u) => URL.revokeObjectURL(u));
+  libraryUrls = [];
+  grid.innerHTML = '';
+  const openIds = new Set(projects.openTabs().map((p) => p.id));
+  for (const p of all) {
+    const url = p.cover ? URL.createObjectURL(p.cover) : null;
+    if (url) libraryUrls.push(url);
+    const tpl = getTemplate(p.template);
+    const cover = el('span', { class: 'project-cover' });
+    if (url) cover.append(el('img', { src: url, alt: '' }));
+    else if (tpl) {
+      const img = el('img', { alt: '' });
+      templatePreview(tpl, img);
+      cover.append(img);
+    } else cover.append(el('span', { class: 'project-empty', text: 'no cards yet' }));
+    const actions = el(
+      'div',
+      { class: 'project-actions' },
+      el('button', { type: 'button', class: 'btn btn-small', text: openIds.has(p.id) ? (p.id === P().id ? 'current' : 'switch') : 'open', disabled: p.id === P().id, onclick: () => openProject(p.id) }),
+      el('button', { type: 'button', class: 'mini', title: 'Rename', text: 'rename', onclick: () => renameProject(p) }),
+      el('button', { type: 'button', class: 'mini', title: 'Duplicate', text: 'duplicate', onclick: async () => { await projects.duplicate(p.id); toast('Project duplicated.'); } }),
+      el('button', { type: 'button', class: 'mini', title: 'Download every card as a ZIP', text: 'cards ZIP', onclick: () => downloadAll(p.id === P().id ? P() : { ...p, text: { caption: '', stampText: '', stampValues: '', ...p.text } }) }),
+      el('button', { type: 'button', class: 'mini', title: 'Back up this project to a file', text: 'back up', onclick: () => backupProject(p.id) }),
+      el('button', { type: 'button', class: 'mini danger', title: 'Delete', text: 'delete', onclick: () => deleteProject(p) }),
+    );
+    grid.append(
+      el(
+        'article',
+        { class: `project-card${p.id === P().id ? ' current' : ''}` },
+        cover,
+        el('div', { class: 'project-info' }, el('h3', { text: p.name }), el('p', { class: 'muted', text: `${p.count || 0} card${p.count === 1 ? '' : 's'} · ${p.zine ? 'zine · ' : ''}edited ${timeAgo(p.updatedAt)}` })),
+        actions,
+      ),
+    );
+  }
+}
+
+async function openLibrary() {
+  await projects.flush();
+  await renderLibrary();
+  openDialog($('library'));
+}
+
+async function openProject(id) {
+  await projects.switchTo(id);
+  closeDialog($('library'));
+}
+
+async function deleteProject(p) {
+  if (!(await ask({ title: `Delete “${p.name}”?`, body: `Its ${p.count || 0} card${p.count === 1 ? '' : 's'} and zine are removed from this browser. Back it up first if you want to keep a copy.`, ok: 'delete project', danger: true }))) return;
+  await projects.remove(p.id);
+  toast('Project deleted.');
+}
+
+async function backupProject(id) {
+  toast('Packing the project…', 30000);
+  const { project, files } = await projects.exportProject(id);
+  const zip = buildZip(files);
+  await saveFile(new File([zip], `${slug(project.name)}.selfiestudio.zip`, { type: 'application/zip' }));
+  toast('Backup saved. Restore it from “Your projects” on any device.');
+}
+
+async function restoreBackup(file) {
+  try {
+    const files = readZip(new Uint8Array(await file.arrayBuffer()));
+    const p = await projects.importProject(files);
+    toast(`Restored “${p.name}”.`);
+    await openProject(p.id);
+  } catch (err) {
+    toast(`Couldn't restore that file: ${err.message}`);
+  }
+}
+
+let newTemplate = null;
+function openNewProject() {
+  newTemplate = null;
+  $('newProjectName').value = '';
+  const renderGrid = () =>
+    buildTemplateGrid($('newTemplateGrid'), $('newTemplateGroups'), 'newTemplateGroup', (id) => {
+      newTemplate = newTemplate === id ? null : id;
+      if (!$('newProjectName').value.trim() && newTemplate) $('newProjectName').placeholder = getTemplate(id).name;
+      for (const c of $('newTemplateGrid').children) c.setAttribute('aria-selected', String(c.dataset.template === newTemplate));
+    }, () => newTemplate);
+  renderGrid();
+  openDialog($('newProject'));
+  setTimeout(() => $('newProjectName').focus(), 30);
+}
+
+async function createProjectFromDialog(e) {
+  e.preventDefault();
+  const name = $('newProjectName').value.trim() || (newTemplate ? getTemplate(newTemplate).name : 'Untitled project');
+  closeDialog($('newProject'));
+  closeDialog($('library'));
+  await projects.create({ name, template: newTemplate || 'photo-booth-1960' });
+  showView('studio');
+  toast(`Created “${name}”.`);
+}
+
+// ---------------------------------------------------------------------------
+// Switching project / reacting to style changes
+
+async function onProjectSwitch() {
+  state.shots = [];
+  state.session = null;
+  state.takenAt = null;
+  state.out = null;
+  await syncAll();
+  // Reopen the newest card so returning to a project feels continuous.
+  const sessions = await projects.sessions();
+  if (sessions[0]) await openSession(sessions[0]);
+  else renderRoll();
+  if (state.workspace === 'zine') showZine();
+}
+
+async function syncAll() {
+  renderTabs();
+  syncTemplateSelection();
+  syncStylePanel();
+  syncTextFields();
+  syncLooks();
+  syncStickers();
+  setViewfinderShape();
+  buildLookPicker();
+  buildDots();
+  syncStampGuide();
+  await syncFrame();
+  refreshCard();
+}
+
+let lastFormat = null;
+let lastFrame;
+function onStyle() {
+  const s = S();
+  if (s.format !== lastFormat) {
+    lastFormat = s.format;
+    setViewfinderShape();
+    buildLookPicker();
+    buildDots();
+  }
+  syncTemplateSelection();
+  syncStylePanel();
+  syncLooks();
+  syncStickers();
+  syncStampGuide();
+  buildCaptionIdeas();
+  if (s.frame !== lastFrame) {
+    lastFrame = s.frame;
+    syncFrame();
+  } else refreshCard();
+}
+
+// ---------------------------------------------------------------------------
 // Support links (quiet footer)
 
 function buildSupport() {
   $('supportMessage').textContent = SUPPORT.message;
   const wrap = $('supportLinks');
-  const link = (label, href) => {
-    const a = document.createElement('a');
-    a.className = 'support-link';
-    a.href = href;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.textContent = label;
-    wrap.append(a);
-  };
+  const link = (label, href) => wrap.append(el('a', { class: 'support-link', href, target: '_blank', rel: 'noopener', text: label }));
   if (SUPPORT.patreon) link('Patreon', SUPPORT.patreon);
   if (SUPPORT.kofi) link('Ko-fi', SUPPORT.kofi);
   const mp = SUPPORT.mpesa || {};
   if (mp.url) link('M-Pesa', mp.url);
   else if (mp.number) {
-    // No payment link: show the number and copy it on tap.
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'support-link';
     const label = `M-Pesa · ${mp.number}`;
-    b.textContent = label;
-    b.title = 'Send Money to this number · tap to copy';
+    const b = el('button', { type: 'button', class: 'support-link', text: label, title: 'Send Money to this number · tap to copy' });
     b.onclick = async () => {
       try {
         await navigator.clipboard.writeText(mp.number);
@@ -953,206 +1400,181 @@ function buildSupport() {
   wrap.hidden = !wrap.children.length;
 }
 
-// ---------------------------------------------------------------------------
-// Friendly error reporting (instead of a silently broken page)
-
-let toastTimer;
-function showToast(text) {
-  const t = $('toast');
-  t.textContent = text;
-  t.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (t.hidden = true), 6000);
-}
-window.addEventListener('error', (e) => showToast(`Something went wrong: ${e.message || 'unknown error'}`));
-window.addEventListener('unhandledrejection', (e) => showToast(`Something went wrong: ${e.reason?.message || e.reason || 'unknown error'}`));
+window.addEventListener('error', (e) => toast(`Something went wrong: ${e.message || 'unknown error'}`));
+window.addEventListener('unhandledrejection', (e) => toast(`Something went wrong: ${e.reason?.message || e.reason || 'unknown error'}`));
 
 // ---------------------------------------------------------------------------
-// Wire up
+// Views: overview ↔ booth ↔ zine. The camera only runs in the booth.
 
-// ---------------------------------------------------------------------------
-// Overview ↔ studio. The camera only switches on inside the studio.
-
-let view = 'home';
 function showView(next, { push = true } = {}) {
-  view = next === 'studio' ? 'studio' : 'home';
+  const view = next === 'home' ? 'home' : 'studio';
+  state.view = view;
+  state.workspace = next === 'zine' ? 'zine' : 'studio';
   document.documentElement.dataset.view = view;
-  if (push && location.hash !== `#${view}`) history.pushState(null, '', view === 'studio' ? '#studio' : location.pathname);
+  document.documentElement.dataset.workspace = state.workspace;
+  const hash = view === 'home' ? '' : `#${state.workspace}`;
+  if (push && location.hash !== hash) history.pushState(null, '', hash || location.pathname);
+  for (const w of document.querySelectorAll('[data-workspace]')) w.hidden = w.dataset.workspace !== state.workspace;
+  for (const b of document.querySelectorAll('.view-switch [data-go]')) b.setAttribute('aria-selected', String(b.dataset.go === state.workspace));
   window.scrollTo(0, 0);
-  if (view === 'studio') {
+  if (view === 'studio' && state.workspace === 'studio') {
     previewSized = false;
-    if (!state.stream) startCamera().then(updateThumbs);
-    refreshStripPreview();
+    if (!state.stream) startCamera();
+    refreshCard();
   } else if (!state.busy) {
     stopCamera();
     $('shutter').disabled = true;
   }
+  if (view === 'studio' && state.workspace === 'zine') showZine();
   updateEyeline();
 }
 
-function setupViews() {
-  view = location.hash === '#studio' ? 'studio' : 'home';
-  document.documentElement.dataset.view = view;
-  $('enterStudio').onclick = (e) => {
-    e.preventDefault();
-    showView('studio');
-  };
-  $('backHome').onclick = (e) => {
-    e.preventDefault();
-    showView('home');
-  };
-  window.addEventListener('popstate', () => showView(location.hash === '#studio' ? 'studio' : 'home', { push: false }));
-}
+const routeFromHash = () => (location.hash === '#zine' ? 'zine' : location.hash === '#studio' ? 'studio' : 'home');
 
 function setupPanelTabs() {
   const tabs = document.querySelectorAll('.panel-tabs [data-tab]');
   const select = (name) => {
+    if (![...tabs].some((t) => t.dataset.tab === name)) name = 'templates';
+    device.tab = name;
+    saveDevice();
     for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === name));
     for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== name;
-    try {
-      localStorage.setItem('selfiestudio-tab', name);
-    } catch {
-      /* ignore */
-    }
+    if (name === 'look') updateThumbs();
   };
   for (const t of tabs) t.onclick = () => select(t.dataset.tab);
-  let saved = 'stickers';
-  try {
-    saved = localStorage.getItem('selfiestudio-tab') || saved;
-  } catch {
-    /* ignore */
-  }
-  select(saved);
+  select(device.tab);
 }
 
-function init() {
-  document.documentElement.dataset.backdrop = settings.backdrop;
-  buildLookPicker();
-  buildBackdrops();
-  selectBackdrop(settings.backdrop);
+// ---------------------------------------------------------------------------
+// Wire up
 
+async function init() {
   buildSupport();
-  // The homepage window shows the same die-cut stickers the booth prints.
   const shelf = $('homeStickers');
   if (shelf) for (const id of ['bff', 'heart', 'star']) shelf.append(stickerIcon(id, Math.round(110 * Math.min(3, window.devicePixelRatio || 1))));
-  setupViews();
+
+  await projects.init();
+  lastFormat = S().format;
+  lastFrame = S().frame;
+
+  buildTemplatesPanel();
+  buildFormatPicker();
+  buildFramePicker();
+  buildStickerShelves();
   setupPanelTabs();
-  $('shareStrip').onclick = shareStrip;
-  for (const b of document.querySelectorAll('[data-share]')) b.onclick = () => shareVia(b.dataset.share);
+  await syncAll();
+  renderRoll();
+  const first = (await projects.sessions())[0];
+  if (first) openSession(first);
+
+  projects.on('switch', onProjectSwitch);
+  projects.on('style', onStyle);
+  projects.on('text', () => {
+    syncStampGuide();
+    refreshCard();
+  });
+  projects.on('tabs', renderTabs);
+  projects.on('sessions', renderRoll);
+  projects.on('library', () => $('library').open && renderLibrary());
+  projects.on('error', (err) => toast(`Couldn't save: ${err.message}`));
+
+  initZine({ projects, toast, loadFonts, getLook, renderCard, parseStampValues, formatStamp, loadFrame });
+
+  // Navigation
+  for (const a of document.querySelectorAll('[data-go]')) {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      showView(a.dataset.go);
+    });
+  }
+  window.addEventListener('popstate', () => showView(routeFromHash(), { push: false }));
   $('supportToggle').onclick = (e) => {
     e.preventDefault();
     openDialog($('supportDialog'));
   };
   for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => closeDialog(b.closest('dialog'));
-  const caption = $('caption');
-  caption.oninput = () => {
-    settings.caption = caption.value;
-    refreshStripPreview();
-  };
-  const bindCheck = (id, key, after) => {
-    $(id).checked = settings[key];
-    $(id).onchange = () => {
-      settings[key] = $(id).checked;
-      persist();
+  for (const dlg of document.querySelectorAll('dialog')) {
+    dlg.addEventListener('cancel', (e) => {
+      if (dlg.id === 'askDialog') return;
+      e.preventDefault();
+      closeDialog(dlg);
+    });
+  }
+
+  // Style panel
+  for (const id of ['caption', 'stampText', 'stampValues']) $(id).addEventListener('input', () => projects.updateText({ [id]: $(id).value }));
+  $('tilt').onchange = () => projects.updateStyle({ tilt: $('tilt').checked });
+  $('postage').onchange = () => projects.updateStyle({ postage: $('postage').checked });
+  for (const b of document.querySelectorAll('#stampOptions [data-shape]')) b.onclick = () => projects.updateStyle({ stampShape: b.dataset.shape });
+  $('stickerSurprise').onclick = () => projects.updateStyle({ stickers: STICKERS.map((s) => s.id).sort(() => Math.random() - 0.5).slice(0, 3 + Math.floor(Math.random() * 3)) });
+  $('stickerClear').onclick = () => projects.updateStyle({ stickers: [] });
+
+  // Setup panel (per device)
+  const bindDevice = (id, key, after) => {
+    const input = $(id);
+    if (input.type === 'checkbox') input.checked = device[key];
+    else input.value = String(device[key]);
+    input.onchange = () => {
+      device[key] = input.type === 'checkbox' ? input.checked : input.tagName === 'SELECT' && /^\d+$/.test(input.value) ? Number(input.value) : input.value;
+      saveDevice();
       after?.();
     };
   };
-  buildStickerGrid($('stickerGrid'));
-  let stickerTimer;
-  buildStickerGrid($('reviewStickerGrid'), () => {
-    clearTimeout(stickerTimer);
-    stickerTimer = setTimeout(restyleFromReview, 250);
-  });
-  $('stickerSurprise').onclick = surpriseStickers;
-  $('stickerClear').onclick = () => {
-    settings.stickers = [];
-    stickersChanged();
-  };
-  buildFramePicker();
-  bindCheck('tilt', 'tilt', refreshStripPreview);
-  bindCheck('postage', 'postage', () => {
-    syncStampUi();
-    refreshStripPreview();
-  });
-  for (const b of document.querySelectorAll('[data-shape]')) {
-    b.onclick = () => {
-      settings.stampShape = b.dataset.shape;
-      persist();
-      syncStampUi();
-      refreshStripPreview();
-    };
-  }
-  for (const id of ['stampText', 'stampValues']) {
-    $(id).oninput = () => {
-      settings[id] = $(id).value;
-      syncStampUi();
-      refreshStripPreview();
-    };
-  }
-  syncStampUi();
-  bindCheck('autoPrint', 'autoPrint');
-  bindCheck('mirror', 'mirror');
-  $('eyelineMode').value = settings.eyeline;
-  $('eyelineMode').onchange = () => {
-    settings.eyeline = $('eyelineMode').value;
-    persist();
-    updateEyeline();
-  };
+  bindDevice('autoPrint', 'autoPrint');
+  bindDevice('mirror', 'mirror');
+  bindDevice('copies', 'copies');
+  bindDevice('countdownSecs', 'countdown', buildDots);
+  bindDevice('eyelineMode', 'eyeline', updateEyeline);
   $('cameraSelect').onchange = () => {
-    const id = $('cameraSelect').value || null;
-    settings.cameraId = id;
+    device.cameraId = $('cameraSelect').value || null;
     // Pro cameras face the guests, so mirroring is usually unwanted.
-    const label = $('cameraSelect').selectedOptions[0]?.textContent || '';
-    if (label.startsWith('★')) {
-      settings.mirror = false;
+    if (($('cameraSelect').selectedOptions[0]?.textContent || '').startsWith('★')) {
+      device.mirror = false;
       $('mirror').checked = false;
     }
-    persist();
+    saveDevice();
     startCamera();
   };
   navigator.mediaDevices?.addEventListener?.('devicechange', () => state.stream && refreshCameraList());
-  $('copies').value = String(settings.copies);
-  $('copies').onchange = () => {
-    settings.copies = Number($('copies').value);
-    persist();
-  };
 
+  // Shooting
   $('shutter').onclick = runSession;
   $('retryCamera').onclick = startCamera;
+  $('clearShots').onclick = clearShots;
+  for (const b of document.querySelectorAll('[data-import]')) b.onclick = () => $('importInput').click();
+  $('importInput').onchange = () => {
+    importPhotos($('importInput').files);
+    $('importInput').value = '';
+  };
+  $('stripPreview').addEventListener('click', retakeAt);
   document.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && !e.repeat && view === 'studio' && !document.querySelector('dialog[open]') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) {
+    if (e.code === 'Space' && !e.repeat && state.view === 'studio' && state.workspace === 'studio' && !document.querySelector('dialog[open]') && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName)) {
       e.preventDefault();
       runSession();
     }
   });
 
-  $('downloadStrip').onclick = () => state.lastStrip && saveFile(stripFile(), state.lastStrip.stripUrl);
-  $('downloadSheet').onclick = () => state.lastStrip && saveFile(sheetFile(), state.lastStrip.sheetUrl);
-  if (isMobile) {
-    $('downloadStrip').textContent = 'Save strip';
-    $('downloadSheet').textContent = 'Save 4×6 sheet';
-  }
-  $('printNow').onclick = printSheet;
-  $('newSession').onclick = () => {
-    closeDialog($('review'));
-    state.shots.forEach(releaseCanvas);
-    state.shots = [];
-    setDots(0);
-    refreshStripPreview();
+  // Card actions (side column and result dialog)
+  for (const b of document.querySelectorAll('[data-action]')) b.onclick = () => cardAction(b.dataset.action);
+  for (const b of document.querySelectorAll('[data-share]')) b.onclick = () => shareVia(b.dataset.share);
+  $('resultAgain').onclick = () => {
+    closeDialog($('result'));
+    runSession();
   };
-  $('reviewLook').onchange = restyleFromReview;
-  $('reviewBackdrop').onchange = restyleFromReview;
-  $('reviewTilt').onchange = restyleFromReview;
-  $('reviewFrame').onchange = restyleFromReview;
-  $('reviewPostage').onchange = restyleFromReview;
-  $('reviewShape').onchange = restyleFromReview;
-  let captionTimer;
-  $('reviewCaption').oninput = () => {
-    clearTimeout(captionTimer);
-    captionTimer = setTimeout(restyleFromReview, 400);
-  };
-  $('reviewStampText').oninput = $('reviewCaption').oninput;
+  $('rollZip').onclick = () => downloadAll();
 
+  // Projects
+  $('openLibrary').onclick = openLibrary;
+  $('libraryNew').onclick = openNewProject;
+  $('newProjectForm').onsubmit = createProjectFromDialog;
+  $('importProject').onclick = () => $('importProjectInput').click();
+  $('importProjectInput').onchange = () => {
+    const f = $('importProjectInput').files[0];
+    $('importProjectInput').value = '';
+    if (f) restoreBackup(f);
+  };
+
+  // Printer
   $('printerChip').onclick = openPrinterDialog;
   $('openPrinter').onclick = openPrinterDialog;
   $('scanPrinters').onclick = () => scan(true);
@@ -1174,27 +1596,22 @@ function init() {
       setTimeout(() => (b.textContent = 'copy'), 2000);
     };
   }
-  for (const dlg of document.querySelectorAll('dialog')) {
-    dlg.addEventListener('cancel', (e) => {
-      e.preventDefault();
-      closeDialog(dlg);
-    });
-  }
 
   // Phones and tablets stop the camera when the app is backgrounded; bring it back.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || state.busy || view !== 'studio') return;
+    if (document.visibilityState === 'hidden') projects.flush();
+    if (document.visibilityState !== 'visible' || state.busy || state.view !== 'studio' || state.workspace !== 'studio') return;
     const track = state.stream?.getVideoTracks()[0];
     if (!track || track.readyState === 'ended') startCamera();
     else state.video.play().catch(() => {});
   });
+  window.addEventListener('pagehide', () => projects.flush());
 
-  refreshStripPreview();
   refreshPrinter();
   setInterval(() => !state.busy && refreshPrinter(), 15000);
-  document.fonts?.ready.then(refreshStripPreview);
-  if (view === 'studio') startCamera().then(updateThumbs);
+  document.fonts?.ready.then(refreshCard);
+  showView(routeFromHash(), { push: false });
   requestAnimationFrame(renderLoop);
 }
 
-init();
+init().catch((err) => toast(`Selfie Studio couldn't start: ${err.message}`));

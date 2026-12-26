@@ -3,7 +3,7 @@
    network first, so a new version shows on the next load, and the stored copy
    is used when there is no connection. Fonts and libraries from other sites are
    stored the first time they load. */
-const VERSION = '2026.12.05';
+const VERSION = '2026.12.26';
 const CACHE = 'selfie-studio-' + VERSION;
 const SHELL = [
   "./",
@@ -18,17 +18,26 @@ const SHELL = [
   "js/config.js",
   "js/device.js",
   "js/filters.js",
-  "js/layout.js",
-  "js/printing.js",
-  "js/stickers.js",
   "js/frames.js",
+  "js/layout.js",
+  "js/pdf.js",
+  "js/printing.js",
+  "js/projects.js",
+  "js/samples.js",
+  "js/stickers.js",
+  "js/store.js",
+  "js/templates.js",
+  "js/ui.js",
+  "js/zine-ui.js",
+  "js/zine.js",
+  "js/zip.js",
   "frames/frame-1.png",
   "frames/frame-2.png",
   "frames/frame-3.png",
   "frames/frame-4.png",
   "frames/frame-5.png",
   "icon.svg",
-  "icon-180.png",
+  "icons/icon-180.png",
   "icons/icon-192.png",
   "icons/icon-512.png"
 ];

@@ -1,112 +1,198 @@
-# Selfie Studio by Storitellah
+<div align="center">
 
-A free photo booth that runs in a browser, by [Storitellah](https://storitellah.com). It shoots four poses, turns them into a classic 2×6 strip, prints automatically to a Wi-Fi printer on 4×6 photo paper, and lets guests download a high-resolution JPG.
+# 📸 Selfie Studio
 
-Selfie Studio has a hand-drawn sketchbook design. It opens on an overview of a sketched booth with hand-drawn layout ideas around it. **step inside** opens the studio, where the camera, settings tabs and live strip all fit on one laptop screen (a 14-inch MacBook or larger) without scrolling. On phones the studio becomes one scrolling column, with the **take photos** button pinned to the bottom. There's also an [FAQ](public/faq.html), a [privacy policy](public/privacy.html), and a link to [@storitellah on Instagram](https://instagram.com/storitellah).
+### A free photo booth for your browser, by [Storitellah](https://storitellah.com)
 
-## Install on a computer (for automatic printing)
+Strike four poses, get a classic photo strip, and print it on 4×6 paper.<br/>
+Then fold the whole party into a mini zine.
 
-**Mac:** paste this into Terminal.
+**[▶ Open the booth: selfiebooth.pages.dev](https://selfiebooth.pages.dev)**
+
+![Free](https://img.shields.io/badge/price-free-ff6b5b?style=flat-square)
+![No sign-up](https://img.shields.io/badge/sign--up-none-1d1b19?style=flat-square)
+![Photos stay on your device](https://img.shields.io/badge/photos-stay%20on%20your%20device-4cc38a?style=flat-square)
+![Zero dependencies](https://img.shields.io/badge/dependencies-0-ffc928?style=flat-square)
+![Node 18+](https://img.shields.io/badge/node-18%2B-7fd3ff?style=flat-square)
+
+<img src="docs/screenshots/studio.jpg" alt="The Selfie Studio booth: templates on the left, a live camera with party stickers in the middle, and the finished photo strip on the right" width="100%" />
+
+</div>
+
+---
+
+## Why you'll like it
+
+- **No app, no account, no upload.** Open the link, allow the camera, and you're shooting. Photos never leave the device unless you share, save or print them.
+- **54 templates.** Birthdays, weddings, graduations, Halloween, a 1960s booth, film noir, team headshots… one tap sets the layout, paper, look, stickers and lettering.
+- **It actually prints.** Run it on a laptop next to a Wi-Fi printer and every strip prints by itself. That includes the Canon SELPHY CP1300 and CP1500, which plenty of booth apps can't find.
+- **Projects that save themselves.** Keep a birthday, a wedding and a class photo day open as tabs. Each one remembers its style, every card you've made, and its zine.
+- **Mini zines.** Your photos flow into an 8-page zine that prints on one sheet of paper. Fold, cut once, and you have a little book.
+- **Made for kids and grown-ups.** 42 hand-drawn stickers, a big friendly shutter button, and a countdown with a "look here" cue right under the camera.
+
+## A look inside
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/result.jpg" alt="A finished birthday photo strip" /></td>
+    <td width="50%"><img src="docs/screenshots/templates.jpg" alt="Choosing a template for a new project" /></td>
+  </tr>
+  <tr>
+    <td><b>Fresh off the press.</b> Every card is saved to the project's film roll and ready to share, save or print. Tap any photo on the card to retake just that one.</td>
+    <td><b>Start from a template.</b> 54 presets in 7 groups. Each one gives you caption ideas, but you type the caption yourself, so it never prints unless you want it to.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/zine.jpg" alt="The mini zine editor with eight pages filled with photos" /></td>
+    <td><img src="docs/screenshots/zine-sheet.jpg" alt="The zine imposed on one printable sheet with fold and cut guides" /></td>
+  </tr>
+  <tr>
+    <td><b>Make a mini zine.</b> 12 zine templates and 9 page layouts. Photos fill themselves in, and you can swap any of them and add words.</td>
+    <td><b>One sheet, one cut.</b> The print-ready PDF puts all eight pages on US Letter or A4, upside down where they need to be, with fold and cut guides.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/looks.jpg" alt="The look picker with colour filters" /></td>
+    <td><img src="docs/screenshots/projects.jpg" alt="The projects library" /></td>
+  </tr>
+  <tr>
+    <td><b>27 looks</b> in colour, black and white, and bright white. Every one is shaped by light: golden hour, flash, chrome, selenium, tintype…</td>
+    <td><b>Your projects.</b> Open, rename, duplicate, download every card as a ZIP, or back a project up to a file and restore it on another device.</td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/screenshots/phone.jpg" alt="Selfie Studio on a phone" width="300" /></p>
+<p align="center"><sub>On phones the booth becomes one scrolling column, with the shutter pinned to the bottom of the screen.</sub></p>
+
+## Everything in the box
+
+| | |
+|---|---|
+| 🎞️ **6 card formats** | Classic strip (4 poses, 2×6), trio strip (3 poses), grid (2×2 on 4×6), six-pack (2×3), portrait card (1 pose) and a landscape film strip with sprocket holes |
+| 🎨 **12 paper colours** | Black, vintage, white, blush, butter, mint, sky, kraft, cherry, navy, forest, lilac |
+| ✨ **27 looks** | Natural light, golden hour, flash, pastel, chrome, lomo, '70s, neon night · classic mono, noir, selenium, tintype, matte · high-key, porcelain, cloud, paper white… |
+| 🦄 **42 stickers** | Cute, treats, party and word badges (BFF, Sisters, happy b-day, just married, boo!, ho ho ho…). They stay near the edges, away from faces |
+| ✏️ **5 sketch frames** | Hand-drawn frames traced from a real sketchbook |
+| 💌 **Postage stamps** | Turn every photo into a perforated portrait or square stamp, with your own stamp text and values |
+| 🔤 **5 lettering styles** | Serif, handwritten, rounded, typewriter and bold display, for captions and zines |
+| 📖 **12 zine templates** | Party recap, love story, best friends, family album, postal, after dark, scrapbook, holiday card, gallery catalogue… |
+| 🗂️ **Projects** | Tabs, autosave, film roll, duplicate, cards ZIP, backup and restore |
+| 🖼️ **Use your own photos** | No camera? Add photos from your device and they become cards and zine pages |
+| 📷 **Pro cameras** | DSLR or mirrorless through an HDMI capture card or USB-C webcam mode. Highest resolution the camera offers, full-sensor stills where the browser allows |
+| 👀 **Eye contact cue** | A "look here" tab drops down under the laptop camera during the countdown, or tells you to look into the lens on an external camera |
+| 🖨️ **Auto-print** | Wi-Fi (IPP/AirPrint/Mopria), Bluetooth and USB printers. Strips print two per 4×6 sheet, ready to cut down the middle |
+| 📤 **Share** | WhatsApp, AirDrop, Messages and Instagram through your device's share sheet, plus copy and save |
+
+## Get started
+
+### Just shooting? Open the website
+
+**[selfiebooth.pages.dev](https://selfiebooth.pages.dev)** works in Safari, Chrome, Edge, Firefox and Samsung Internet on iPhone, iPad, Android, Mac, Windows, Linux and ChromeOS. Add it to your home screen for a full-screen booth.
+
+### Want automatic printing? Install it on a computer
+
+A website can't reach a printer on your home Wi-Fi, so for hands-free printing, run Selfie Studio on a computer on the same network. It takes about two minutes and needs no admin password.
+
+**Mac** (Terminal):
 
 ```bash
 curl -fsSL https://selfiebooth.pages.dev/install.sh | bash
 ```
 
-**Windows:** paste this into PowerShell.
+**Windows** (PowerShell):
 
 ```powershell
 irm https://selfiebooth.pages.dev/install.ps1 | iex
 ```
 
-Either one installs into a "Selfie Studio" folder in your home folder. It downloads a private copy of Node.js if needed (no admin rights), adds a **Selfie Studio** shortcut to the Desktop and opens the booth at `http://localhost:8080`. Run it again to update; the saved printer is kept.
+It installs into a "Selfie Studio" folder in your home folder, adds a desktop shortcut and opens the booth at `http://localhost:8080`. Run the same line again to update.
 
-## Quick start
+### From the source
 
 ```bash
-npm start            # Node 18+, no dependencies to install
+git clone https://github.com/storitellah/selfiebooth.git
+cd selfiebooth
+npm start          # Node 18+, nothing to install
 ```
 
-Or double-click **Start Selfie Studio (Mac).command** / **Start Selfie Studio (Windows).bat**.
+Then open **http://localhost:8080**. Browsers only allow the camera on `localhost` or `https`.
 
-Open **http://localhost:8080** on the computer the camera is plugged into. Browsers only allow camera access on `localhost` or over `https`. Then press **Take Photos** or the space bar.
+## How a party goes
 
-## What it does
+1. **Make a project** for the event and pick a template.
+2. **Shoot.** Press the shutter (or the space bar). There's a countdown before each pose.
+3. **Print or share.** With auto-print on, the strip is already printing. Guests can share it straight to WhatsApp or AirDrop.
+4. **Make the zine.** Switch to *zine*. The night's photos are already on the pages. Print it, fold it, and hand out copies before everyone leaves.
 
-| | |
-|---|---|
-| **Camera** | Opens the selected camera at the highest resolution it supports. Where the browser allows it (Chrome and Edge, especially on Android), each photo is taken through the device's still-photo pipeline at full sensor resolution, and cropped to match what the preview showed. |
-| **Pro cameras** | Any camera the computer sees as a webcam can be picked from the **Camera** list. That includes DSLR and mirrorless cameras connected with an HDMI capture card (such as Elgato Cam Link) or through USB-C webcam mode. Cameras recognised as professional are marked ★, and mirroring is switched off when you choose one. |
-| **Eye contact** | During the countdown a **Look here** tab drops down from the top-centre of the screen, just under a laptop or phone camera, with the countdown beside it. With an external camera it says **Look into the camera lens** instead. You can change this under *Eye contact guide*. |
-| **Looks** | **Colour** (light-based): Natural Light, Golden Hour, Soft Glow, Sunlit Film, Window Light, Faded Polaroid, Neon Night. **Black & White**: Classic Mono, Noir Spotlight, Silver Screen, Sepia Lamp, Hard Light. **White**: High-Key White, Porcelain, Ghost White, Milk Glass. |
-| **Stickers** | 16 colourful die-cut stickers (heart, smiley star, sparkles, crown, rainbow, butterfly, flower, bow, happy cloud, lollipop, ice cream, strawberry, and BFF, Sisters, WOW! and cutie badges). Tap to toggle them, or use **Surprise me!** Stickers appear on the live camera view where they will land, stay near the edges so faces are clear, shuffle around between the four photos (crowns and bows always go on top), and can be changed again on the review screen. |
-| **Strip** | Black, Vintage (aged cream paper) or White background, which also sets the studio's colour scheme. Optional **tilt** gives each photo a slight angle and a white snapshot border. **Vintage postage stamps** turns each photo into a **portrait (4:5) or square** perforated stamp with an engraved frame and a dated postmark on the first stamp. A dashed guide on the camera preview shows what will fit inside the stamp. Any **stamp text** and **values** (for example `10, 25, 50, 100`) are typed in by the host and start blank each time, like the caption. Stamps work with or without tilt. The **date and time** of the session is printed on every strip. A **caption** prints only when one is typed. It is never remembered, so every event starts blank. |
-| **Download** | A single 2×6 in strip, saved as a JPG at **600 DPI (1200 × 3600 px)**. A "Download 4×6 sheet" button is also available. |
-| **Print** | A **4×6 in portrait sheet with two identical strips side by side** (1200 × 1800 px at 300 DPI). Cut along the long centre line to get two 2×6 strips. |
-| **Share** | **share** opens the device's share sheet (WhatsApp, AirDrop, Messages, Instagram…) with the strip attached, on iPhone, iPad, Android, Mac Safari and Windows. Where a browser can't share files, a small menu offers WhatsApp (copies the strip and opens WhatsApp), copy image, and save. |
-| **Restyle** | On the review screen you can change the look, background, tilt, stickers, stamp shape, stamp text or caption, then download or print again. |
+## Printing
 
-## Devices and browsers
+Selfie Studio finds printers the way AirPrint does (Bonjour/mDNS). If the router blocks that, it checks every address on your Wi-Fi for a printer, and you can always type just the printer's IP address. Jobs go out as borderless 4×6 IPP jobs, with no drivers to install. If a printer turns up after the photos were taken, the waiting card prints the moment it appears.
 
-Selfie Studio runs in current versions of Safari, Chrome, Edge, Firefox and Samsung Internet on iPhone, iPad, Android, Mac, Windows, Linux and ChromeOS. The camera needs an **https** address (such as the Cloudflare Pages site) or `localhost`.
+<details>
+<summary><b>Canon SELPHY CP1300 / CP1500</b></summary>
 
-- **iPhone and iPad (iOS / iPadOS 15 or later):** open the site in Safari and allow the camera. **Save strip** opens the share sheet, so you can tap *Save Image* to put it in Photos. **Print** also opens the share sheet; choose *Print* to use an AirPrint printer and pick 4×6 paper. For a full-screen kiosk, tap Share → *Add to Home Screen*, and use *Guided Access* to lock the iPad to the app.
-- **Android:** the same share sheet is used for saving and printing (through Mopria or the printer's app).
-- **Computers:** strips download as JPGs, and Print opens the browser's print dialog, or prints straight to a Wi-Fi printer when run with `npm start`.
-- Phones and tablets get a lighter live preview that adjusts itself if the device is slow. Full-resolution still capture is used where the browser supports it (Chrome and Edge); Safari and Firefox use the best video resolution the camera offers.
+1. On the printer: **Wi-Fi settings → Connection method → Via Wi-Fi network**, on the same network as the computer. Don't use Direct connection.
+2. Start Selfie Studio on the computer (installer, desktop shortcut, or `npm start`).
+3. The SELPHY is found automatically, even though it only answers Bonjour by multicast. Open the printer chip and press **test print**.
 
-## Support links
+The SELPHY has no true 4×6 paper, so Selfie Studio reads the printer's own paper list, picks **postcard (100×148 mm)** and lays the strips out at exactly that size. If it isn't found, type the printer's IP (under **Wi-Fi settings → Confirm settings**) into the printer settings and press **check**.
 
-Selfie Studio is free. A quiet footer invites people to support its development through [Patreon](https://www.patreon.com/cw/kiberastories), [Ko-fi](https://ko-fi.com/kiberastories) or M-Pesa (+254711254986; tapping the button copies the number). To change these, edit `public/js/config.js`. Any link left empty is hidden.
+On a Mac, allow **Local Network** access for Terminal when macOS asks. Without it, macOS silently blocks every printer.
+</details>
 
-## Canon SELPHY CP1300 / CP1500
+<details>
+<summary><b>Other printers and settings</b></summary>
 
-1. Connect the SELPHY to your Wi-Fi: **Wi-Fi settings → Connection method → Via Wi-Fi network**, on the same network as the computer. Don't use Direct connection.
-2. Double-click **Start Selfie Studio (Mac).command** or **Start Selfie Studio (Windows).bat**. These need [Node.js](https://nodejs.org) LTS, a free one-time install. On a Mac, if it says the file is from an unidentified developer, right-click it and choose **Open**.
-3. The studio opens and finds the SELPHY automatically, including printers that only answer Bonjour by multicast, as SELPHYs do. In the printer settings, press **test print**.
-
-Selfie Studio finds the printer three ways. It listens for Bonjour (including printers that only reply by multicast, as SELPHYs do), asks `ippfind`, and, if Bonjour is blocked by the router, checks every address on your Wi-Fi (for example 192.168.100.1–254) for a printer on port 631. The last printer that worked is remembered. You can also type just the printer's IP address (for example `192.168.100.102`) into the printer settings; the app finds the right address path by itself.
-
-On a Mac, allow **Local Network** access for Terminal when macOS asks (System Settings → Privacy & Security → Local Network). Without it, macOS silently blocks the app from reaching any printer.
-
-The SELPHY has no true 4×6 paper. Selfie Studio reads the printer's own paper list, picks **postcard (100×148 mm)** and lays the two strips out at exactly that size, borderless, as JPEG at 300 DPI. If a SELPHY isn't found, type `ipp://ITS-IP/ipp/print` into the printer settings and press **check**. The IP is under **Wi-Fi settings → Confirm settings** on the printer. A SELPHY added in macOS printer settings also works: its `Postcard.Fullbleed` size is chosen automatically.
-
-`test/helpers/selphy-sim.js` is a strict stand-in for the CP1300, used by the tests. It offers only postcard, card and L paper, accepts only JPEG/URF, refuses anything else, and answers Bonjour by multicast only.
-
-## Wi-Fi printing
-
-The server looks for printers on your network the same way AirPrint and Mopria do (mDNS, `_ipp._tcp`). It uses the first printer it finds. When **Print automatically** is on, every finished strip is sent straight to that printer as an IPP job for borderless 4×6 paper (`na_index-4x6_4x6in`). Printers that reject borderless settings get a plain 4×6 request instead. No drivers are needed.
-
-- The chip in the top-right corner shows the printer's status. Click it to pick a different printer, enter an address yourself, or turn borderless printing off.
-- To fix the printer at startup: `PRINTER_URI=ipp://192.168.1.40/ipp/print npm start`
-- A printer already installed on the booth computer also works: `PRINTER_URI=cups:Canon_SELPHY npm start`
-- **Bluetooth and USB printers:** pair or plug the printer into the computer running `npm start` and add it in the system's printer settings. It then shows up next to the Wi-Fi printers (marked Bluetooth or USB) and prints automatically too.
-- **Printer found later:** if the photos were taken before any printer was on, the waiting strip prints automatically the moment a printer is detected. The server checks for new printers every 20 seconds.
-- Load the printer's photo tray with 4×6 paper.
-
-**No server?** If the page is opened without `npm start` (for example, on static hosting), the **Print** button opens the browser's print dialog with a 4×6, zero-margin page already set up. To print silently without the dialog, launch Chrome with `--kiosk-printing` and set the photo printer as the system default.
-
-## Hosting on Cloudflare Pages
-
-`wrangler.toml` tells Pages to serve the `public/` folder, so leave the build command empty. A hosted copy can take photos, download strips and print through the browser's print dialog. It can't send prints to a Wi-Fi printer by itself, because a cloud server can't reach a printer on your local network. For automatic printing, run `npm start` on a computer on the same Wi-Fi as the printer.
-
-## Settings
+- Fix the printer at startup: `PRINTER_URI=ipp://192.168.1.40/ipp/print npm start`
+- Use a printer already installed on the computer: `PRINTER_URI=cups:Canon_SELPHY npm start`
+- **Bluetooth and USB:** pair or plug the printer into the computer and add it in the system's printer settings. It then shows up next to the Wi-Fi printers.
+- **Without the local server**, Print opens the browser's print dialog with a 4×6, zero-margin page already set up.
 
 | Env var | Default | |
 |---|---|---|
 | `PORT` | `8080` | HTTP port |
 | `HOST` | `0.0.0.0` | Bind address |
 | `PRINTER_URI` | auto-discover | `ipp://`, `ipps://` or `cups:NAME` |
-| `SELFIEBOOTH_CONFIG` | `./config.json` | Where the printer chosen in the UI is saved |
+| `SELFIEBOOTH_CONFIG` | `./config.json` | Where the chosen printer is saved |
+</details>
 
-## Project layout
+## Privacy
+
+There are no accounts, no analytics on your photos, and no cloud. Projects live in your browser's own storage (IndexedDB) on your device. A backup is a file you download and keep yourself. Read the full [privacy policy](public/privacy.html) and the [FAQ](public/faq.html).
+
+## Under the hood
+
+Plain JavaScript modules in the browser and a small Node server, with **zero dependencies**. The PDF writer, ZIP writer, IPP client and mDNS discovery are all hand-written.
 
 ```
-server.js            static server + /api/printer, /api/printers, /api/print
-lib/ipp.js           dependency-free IPP client (Print-Job, Get-Printer-Attributes)
-lib/mdns.js          mDNS / DNS-SD printer discovery
-lib/printer.js       printer selection, status, CUPS fallback
-public/js/filters.js looks (pixel grading + glow, light leaks, vignettes, grain)
-public/js/layout.js  strip & 4x6 sheet geometry and rendering
-public/js/app.js     booth UI
-test/                node --test unit tests (npm test)
+server.js              static server + printer API (/api/printer, /api/printers, /api/print)
+lib/                   IPP client, mDNS discovery, subnet scan, printer selection
+public/js/app.js       the booth: camera, shooting, cards, printing, projects UI
+public/js/zine-ui.js   the zine workspace
+public/js/layout.js    card formats, paper colours, card and 4×6 sheet rendering
+public/js/templates.js the 54 templates
+public/js/zine.js      zine templates, page layouts, imposition and rendering
+public/js/projects.js  projects, autosave, film roll, backup and restore (IndexedDB via store.js)
+public/js/filters.js   the 27 looks
+public/js/stickers.js  the 42 stickers, drawn in code
+public/js/pdf.js       tiny PDF writer · zip.js: tiny ZIP reader/writer
+test/                  node --test suites, including a strict SELPHY CP1300 simulator
 ```
+
+```bash
+npm test
+```
+
+The site is hosted on Cloudflare Pages, which serves `public/` (see `wrangler.toml`) and deploys on every push.
+
+## Support the project
+
+Selfie Studio is free and always will be. If it made your party better, you can help fund new templates, stickers and features:
+
+**[Patreon](https://www.patreon.com/cw/kiberastories)** · **[Ko-fi](https://ko-fi.com/kiberastories)** · **M-Pesa** +254711254986
+
+<div align="center">
+
+---
+
+Made with 🧡 by **[Storitellah](https://storitellah.com)** · [@storitellah](https://instagram.com/storitellah)
+
+</div>
