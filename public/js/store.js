@@ -1,4 +1,4 @@
-// Projects and their photos, saved in this browser with IndexedDB. Nothing is
+// The film roll (every card's photos), saved in this browser with IndexedDB. Nothing is
 // uploaded. If IndexedDB is unavailable (some private windows), everything
 // still works for the current visit from memory.
 
@@ -23,7 +23,7 @@ function open() {
       }
       req.onupgradeneeded = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' });
+        if (!db.objectStoreNames.contains('projects')) db.createObjectStore('projects', { keyPath: 'id' }); // legacy, kept so old data opens
         if (!db.objectStoreNames.contains('sessions')) {
           const s = db.createObjectStore('sessions', { keyPath: 'id' });
           s.createIndex('projectId', 'projectId');
@@ -69,36 +69,15 @@ export function newId(prefix = '') {
   return prefix + rnd;
 }
 
-// ── Projects ───────────────────────────────────────────────────
-
-export async function listProjects() {
-  const all = await tx('projects', 'readonly', (s) => (s ? done(s.getAll()) : [...memory.projects.values()]));
-  return all.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-}
-
-export function getProject(id) {
-  return tx('projects', 'readonly', (s) => (s ? done(s.get(id)) : memory.projects.get(id)));
-}
-
-export function putProject(project) {
-  return tx('projects', 'readwrite', (s) => (s ? done(s.put(project)) : memory.projects.set(project.id, project)));
-}
-
-export async function deleteProject(id) {
-  const sessions = await listSessions(id);
-  await tx('sessions', 'readwrite', (s) => {
-    for (const x of sessions) s ? s.delete(x.id) : memory.sessions.delete(x.id);
-  });
-  await tx('projects', 'readwrite', (s) => (s ? done(s.delete(id)) : memory.projects.delete(id)));
-}
-
 // ── Sessions (one per strip: the raw photos plus a small preview) ─────
 
-export async function listSessions(projectId) {
-  const all = await tx('sessions', 'readonly', (s) =>
-    s ? done(s.index('projectId').getAll(projectId)) : [...memory.sessions.values()].filter((x) => x.projectId === projectId),
-  );
+export async function listSessions() {
+  const all = await tx('sessions', 'readonly', (s) => (s ? done(s.getAll()) : [...memory.sessions.values()]));
   return all.sort((a, b) => b.takenAt - a.takenAt);
+}
+
+export function clearSessions() {
+  return tx('sessions', 'readwrite', (s) => (s ? done(s.clear()) : memory.sessions.clear()));
 }
 
 export function getSession(id) {

@@ -7,6 +7,7 @@ import {
   CAPTION_FONTS,
   FORMAT_LIST,
   getFormat,
+  getBackdrop,
   cardLayout,
   stampGeometry,
   parseStampValues,
@@ -18,30 +19,29 @@ import {
   paperFromMm,
 } from './layout.js';
 import { getPrinterStatus, listPrinters, configurePrinter, printViaServer, printViaBrowser, checkPrinter } from './printing.js';
+import { bluetoothSupported, connectBluetooth, bluetoothPrinter, printBluetooth } from './bluetooth.js';
 import { listCameras, openCamera, describeCamera, captureStill, isProCamera } from './camera.js';
 import { SUPPORT } from './config.js';
-import { STICKERS, STICKER_GROUPS, placeStickers, drawStickers, stickerIcon, getSticker } from './stickers.js';
-import { FRAMES, loadFrame, drawFrame } from './frames.js';
+import { STICKER_GROUPS, MAX_STICKERS, drawStickers, stickerIcon, getSticker, layoutStickers, hitSticker, nextPlacement } from './stickers.js';
+import { FRAMES, FRAME_GROUPS, drawFrame } from './frames.js';
 import { TEMPLATES, TEMPLATE_GROUPS, getTemplate } from './templates.js';
 import { sampleShots } from './samples.js';
-import { buildZip, readZip } from './zip.js';
+import { buildZip } from './zip.js';
 import { isMobile, releaseCanvas, canShareFiles, MAX_CAPTURE_EDGE } from './device.js';
-import { $, el, icon, toast, ask, saveFile, shareFile, stamp as fileStamp, slug, timeAgo, decodeBlob, openDialog, closeDialog } from './ui.js';
-import * as projects from './projects.js';
-import { initZine, showZine } from './zine-ui.js';
+import { $, el, icon, toast, ask, saveFile, shareFile, stamp as fileStamp, decodeBlob, openDialog, closeDialog } from './ui.js';
+import * as booth from './booth.js';
 
 // ---------------------------------------------------------------------------
-// Per-device settings (camera, printer, countdown). Style lives in projects.
+// Per-device settings (camera, printer, countdown). The style lives in booth.js.
 
 const DEVICE_KEY = 'selfiestudio-device';
-const device = { autoPrint: true, copies: 1, mirror: true, cameraId: null, eyeline: 'auto', countdown: 3, tab: 'templates' };
+const device = { autoPrint: true, copies: 1, mirror: true, cameraId: null, eyeline: 'auto', countdown: 3, tab: 'templates', btWidth: 384 };
 try {
-  const old = JSON.parse(localStorage.getItem('selfiestudio') || '{}');
-  for (const k of ['autoPrint', 'copies', 'mirror', 'cameraId', 'eyeline']) if (old[k] !== undefined) device[k] = old[k];
   Object.assign(device, JSON.parse(localStorage.getItem(DEVICE_KEY) || '{}'));
 } catch {
   /* storage unavailable */
 }
+if (!['templates', 'layout', 'look', 'frame', 'stickers', 'setup'].includes(device.tab)) device.tab = 'templates';
 const saveDevice = () => {
   try {
     localStorage.setItem(DEVICE_KEY, JSON.stringify(device));
@@ -50,25 +50,23 @@ const saveDevice = () => {
   }
 };
 
-const P = () => projects.current;
-const S = () => projects.current.style;
-const X = () => projects.current.text;
+const S = () => booth.style;
+const X = () => booth.text;
 
 const state = {
   stream: null,
   video: document.createElement('video'),
   shots: [], // drawables for the card being edited
-  session: null, // the saved film-roll entry those shots belong to
+  session: null, // the film-roll entry those shots belong to
   busy: false,
   printer: { server: false, connected: false, ready: false },
   out: null, // rendered card + sheet for sharing / printing
   takenAt: null,
   lookGroup: 'colour',
   templateGroup: 'all',
-  newTemplateGroup: 'all',
-  frameImg: null,
+  templateQuery: '',
   view: 'home',
-  workspace: 'studio',
+  selected: -1, // index of the sticker being edited on the preview
 };
 // iOS Safari only delivers frames from a muted, inline video that is part of
 // the page, so keep it attached (but invisible) rather than off-DOM.
@@ -88,7 +86,7 @@ async function startCamera() {
   msg.hidden = false;
   $('retryCamera').hidden = true;
   $('shutter').disabled = true;
-  msg.querySelector('.camera-msg-title').textContent = 'Warming up the camera…';
+  msg.querySelector('.camera-msg-title').textContent = 'Starting the camera…';
   msg.querySelector('.camera-msg-body').textContent = 'Allow camera access when your browser asks.';
   stopCamera();
   try {
@@ -110,14 +108,14 @@ async function startCamera() {
     updateThumbs();
   } catch (err) {
     const insecure = err.name === 'InsecureContext' || !window.isSecureContext;
-    msg.querySelector('.camera-msg-title').textContent = insecure ? 'Camera needs a secure page' : 'No camera available';
+    msg.querySelector('.camera-msg-title').textContent = insecure ? 'The camera needs a secure page' : 'No camera available';
     msg.querySelector('.camera-msg-body').textContent = insecure
-      ? 'Open the studio at http://localhost on this computer, or serve it over https. You can still make cards from photos.'
+      ? 'Open the booth at http://localhost on this computer, or over https. You can still make cards from photos.'
       : err.name === 'NotAllowedError'
-        ? 'Camera permission was blocked. Allow it in the address bar, then try again, or use photos from this device.'
+        ? 'Camera access was blocked. Allow it in the address bar and try again, or use photos from this device.'
         : err.name === 'NotReadableError'
           ? 'Another app is using this camera. Close it, then try again.'
-          : 'Plug in or enable a camera, then try again, or use photos from this device.';
+          : 'Connect or enable a camera and try again, or use photos from this device.';
     $('retryCamera').hidden = false;
   }
 }
@@ -149,7 +147,7 @@ function eyelineMode() {
 }
 function updateEyeline(active = state.busy) {
   const mode = eyelineMode();
-  const onStudio = state.view === 'studio' && state.workspace === 'studio';
+  const onStudio = state.view === 'studio';
   $('eyeline').classList.toggle('show', onStudio && mode === 'top' && active);
   $('eyeline').classList.toggle('idle', onStudio && mode === 'top' && !active);
   $('lensCue').hidden = !(mode === 'lens' && active);
@@ -190,16 +188,46 @@ function drawVideo(ctx, w, h) {
   ctx.restore();
 }
 
+/** A stand-in photo for when there's no camera, so styling still shows. */
+let standIn = null;
+function drawStandIn(ctx, w, h) {
+  if (!standIn || standIn.width !== w || standIn.height !== h) standIn = sampleShots(1, 4, w, h)[0];
+  ctx.drawImage(standIn, 0, 0, w, h);
+}
+
+function frameOpts() {
+  const bd = getBackdrop(S().backdrop);
+  return { paper: bd.paper, ink: bd.ink, date: state.takenAt || new Date() };
+}
+
 function renderLoop() {
-  if (state.video.readyState >= 2 && state.view === 'studio' && state.workspace === 'studio') {
+  const live = state.video.readyState >= 2;
+  if (state.view === 'studio' && (live || !state.stream)) {
     if (!previewSized) sizePreview();
     const t0 = performance.now();
-    drawVideo(pctx, preview.width, preview.height);
-    applyLook(pctx, preview.width, preview.height, getLook(S().look), { seed: 9 });
-    if (state.frameImg) drawFrame(pctx, state.frameImg, visibleArea(preview.width, preview.height));
+    const w = preview.width;
+    const h = preview.height;
+    if (live) drawVideo(pctx, w, h);
+    else drawStandIn(pctx, w, h);
+    applyLook(pctx, w, h, getLook(S().look), { seed: 9 });
+    const area = visibleArea(w, h);
+    if (S().frame) drawFrame(pctx, S().frame, area, frameOpts());
     if (S().stickers.length) {
-      const next = state.busy ? Math.min(state.shots.length, projects.shotCount() - 1) : 0;
-      drawStickers(pctx, placeStickers(S().stickers, visibleArea(preview.width, preview.height), next));
+      const placed = layoutStickers(S().stickers, area);
+      drawStickers(pctx, placed);
+      const sel = placed[state.selected];
+      if (sel && !state.busy) {
+        pctx.save();
+        pctx.strokeStyle = '#ffffff';
+        pctx.lineWidth = Math.max(1.5, w / 400);
+        pctx.setLineDash([w / 90, w / 140]);
+        pctx.shadowColor = 'rgba(0,0,0,0.5)';
+        pctx.shadowBlur = 4;
+        pctx.beginPath();
+        pctx.arc(sel.x, sel.y, sel.size * 0.62, 0, Math.PI * 2);
+        pctx.stroke();
+        pctx.restore();
+      }
     }
     if (performance.now() - t0 > 34 && ++slowFrames > 20 && previewMax > 360) {
       previewMax = Math.round(previewMax * 0.8);
@@ -233,6 +261,166 @@ function syncStampGuide() {
 }
 
 // ---------------------------------------------------------------------------
+// Dragging stickers on the live preview
+
+const pointers = new Map();
+let gesture = null;
+
+function previewPoint(e) {
+  const r = preview.getBoundingClientRect();
+  return { x: ((e.clientX - r.left) / r.width) * preview.width, y: ((e.clientY - r.top) / r.height) * preview.height };
+}
+
+function selectSticker(i) {
+  state.selected = i;
+  $('stickerTools').hidden = i < 0;
+}
+
+let stickerCommit = null;
+function stickersChanged({ persist = false } = {}) {
+  refreshCard();
+  clearTimeout(stickerCommit);
+  if (persist) booth.updateStyle({ stickers: [...S().stickers] });
+  else stickerCommit = setTimeout(() => booth.updateStyle({ stickers: [...S().stickers] }), 400);
+}
+
+function editSticker(i, fn) {
+  const list = S().stickers;
+  if (!list[i]) return;
+  fn(list[i]);
+  const p = list[i];
+  p.x = Math.min(1, Math.max(0, p.x));
+  p.y = Math.min(1, Math.max(0, p.y));
+  p.s = Math.min(0.9, Math.max(0.06, p.s));
+}
+
+function removeSticker(i) {
+  const list = S().stickers;
+  if (!list[i]) return;
+  list.splice(i, 1);
+  selectSticker(-1);
+  stickersChanged({ persist: true });
+}
+
+function setupStickerDragging() {
+  preview.tabIndex = 0;
+  preview.addEventListener('pointerdown', (e) => {
+    if (state.busy || !S().stickers.length) return;
+    const pt = previewPoint(e);
+    const area = visibleArea(preview.width, preview.height);
+    pointers.set(e.pointerId, pt);
+    if (pointers.size === 1) {
+      const i = hitSticker(S().stickers, area, pt.x, pt.y);
+      selectSticker(i);
+      if (i < 0) return;
+      // Bring it to the front.
+      const list = S().stickers;
+      list.push(list.splice(i, 1)[0]);
+      selectSticker(list.length - 1);
+      const p = list[list.length - 1];
+      gesture = { type: 'drag', dx: p.x - (pt.x - area.x) / area.w, dy: p.y - (pt.y - area.y) / area.h, area };
+      preview.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    } else if (pointers.size === 2 && state.selected >= 0) {
+      const [a, b] = [...pointers.values()];
+      const p = S().stickers[state.selected];
+      gesture = { type: 'pinch', dist: Math.hypot(b.x - a.x, b.y - a.y) || 1, angle: Math.atan2(b.y - a.y, b.x - a.x), s: p.s, r: p.r };
+      preview.setPointerCapture(e.pointerId);
+    }
+  });
+  preview.addEventListener('pointermove', (e) => {
+    const pt = previewPoint(e);
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, pt);
+    if (!gesture) {
+      if (!state.busy && S().stickers.length) {
+        const over = hitSticker(S().stickers, visibleArea(preview.width, preview.height), pt.x, pt.y) >= 0;
+        preview.style.cursor = over ? 'grab' : '';
+      }
+      return;
+    }
+    if (gesture.type === 'drag') {
+      const { area } = gesture;
+      editSticker(state.selected, (p) => {
+        p.x = (pt.x - area.x) / area.w + gesture.dx;
+        p.y = (pt.y - area.y) / area.h + gesture.dy;
+      });
+      preview.style.cursor = 'grabbing';
+    } else if (gesture.type === 'pinch' && pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      editSticker(state.selected, (p) => {
+        p.s = gesture.s * (dist / gesture.dist);
+        p.r = gesture.r + (angle - gesture.angle);
+      });
+    }
+    stickersChanged();
+  });
+  const end = (e) => {
+    pointers.delete(e.pointerId);
+    if (gesture && pointers.size === 0) {
+      gesture = null;
+      preview.style.cursor = '';
+      stickersChanged({ persist: true });
+    } else if (gesture?.type === 'pinch' && pointers.size === 1) gesture = null;
+  };
+  preview.addEventListener('pointerup', end);
+  preview.addEventListener('pointercancel', end);
+  preview.addEventListener(
+    'wheel',
+    (e) => {
+      if (state.busy || !S().stickers.length) return;
+      const pt = previewPoint(e);
+      let i = hitSticker(S().stickers, visibleArea(preview.width, preview.height), pt.x, pt.y);
+      if (i < 0) i = state.selected;
+      if (i < 0) return;
+      e.preventDefault();
+      selectSticker(i);
+      editSticker(i, (p) => {
+        if (e.shiftKey || e.altKey) p.r += e.deltaY * 0.004;
+        else p.s *= Math.exp(-e.deltaY * 0.0015);
+      });
+      stickersChanged();
+    },
+    { passive: false },
+  );
+  preview.addEventListener('dblclick', (e) => {
+    const pt = previewPoint(e);
+    const i = hitSticker(S().stickers, visibleArea(preview.width, preview.height), pt.x, pt.y);
+    if (i >= 0) removeSticker(i);
+  });
+  preview.addEventListener('keydown', (e) => {
+    const i = state.selected;
+    if (i < 0) return;
+    const step = e.shiftKey ? 0.05 : 0.01;
+    const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    if (moves[e.key]) {
+      e.preventDefault();
+      editSticker(i, (p) => {
+        p.x += moves[e.key][0];
+        p.y += moves[e.key][1];
+      });
+      stickersChanged();
+    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      removeSticker(i);
+    } else if (e.key === 'Escape') selectSticker(-1);
+  });
+  for (const b of $('stickerTools').querySelectorAll('[data-st]')) {
+    b.onclick = () => {
+      const i = state.selected;
+      if (b.dataset.st === 'remove') return removeSticker(i);
+      editSticker(i, (p) => {
+        if (b.dataset.st === 'larger') p.s *= 1.15;
+        if (b.dataset.st === 'smaller') p.s /= 1.15;
+        if (b.dataset.st === 'rotate') p.r += Math.PI / 12;
+      });
+      stickersChanged({ persist: true });
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Rendering the card
 
 function cardOptions(overrides = {}) {
@@ -250,11 +438,14 @@ function cardOptions(overrides = {}) {
     stampText: t.stampText,
     stampValues: parseStampValues(t.stampValues),
     stickers: s.stickers,
-    frameImage: state.frameImg,
+    frame: s.frame,
+    date: state.takenAt || new Date(),
     stamp: formatStamp(state.takenAt || new Date()),
     ...overrides,
   };
 }
+
+const cardKind = (F) => (F.size.w > F.size.h ? 'wide' : F.perSheet === 2 ? 'strip' : 'card');
 
 let previewQueued = false;
 function refreshCard() {
@@ -263,13 +454,14 @@ function refreshCard() {
   previewQueued = true;
   requestAnimationFrame(() => {
     previewQueued = false;
-    const card = renderCard(state.shots, cardOptions({ dpi: getFormat(S().format).size.w > 2 ? 90 : 150 }));
+    const F = getFormat(S().format);
+    const card = renderCard(state.shots, cardOptions({ dpi: F.size.w > 2 ? 90 : 150 }));
     const out = $('stripPreview');
     out.width = card.width;
     out.height = card.height;
     out.getContext('2d').drawImage(card, 0, 0);
     releaseCanvas(card);
-    $('stripHolder').dataset.kind = getFormat(S().format).size.w > getFormat(S().format).size.h ? 'wide' : getFormat(S().format).perSheet === 2 ? 'strip' : 'card';
+    $('stripHolder').dataset.kind = cardKind(F);
     syncCardActions();
     scheduleThumbUpdate();
   });
@@ -306,13 +498,11 @@ async function buildOutputs() {
   return state.out;
 }
 
-function fileName(kind) {
-  return `${slug(P().name)}-${kind}-${fileStamp(state.out?.at || new Date())}.jpg`;
-}
+const fileName = (kind) => `selfie-studio-${kind}-${fileStamp(state.out?.at || new Date())}.jpg`;
 const cardFile = (o) => new File([o.cardJpg], fileName(getFormat(S().format).perSheet === 2 ? 'strip' : 'card'), { type: 'image/jpeg' });
 const sheetFile = (o) => new File([o.sheetJpg], fileName('4x6'), { type: 'image/jpeg' });
 
-// Small preview of the card for the film roll and project covers.
+// Small preview of the card for the film roll.
 async function thumbJpeg(shots = state.shots) {
   const F = getFormat(S().format);
   const card = renderCard(shots, cardOptions({ dpi: Math.round(300 / F.size.h), placeholder: true }));
@@ -331,7 +521,7 @@ function scheduleThumbUpdate() {
     if (state.session !== session) return;
     session.thumb = await thumbJpeg();
     session.format = S().format;
-    await projects.updateSession(session);
+    await booth.updateSession(session);
   }, 1800);
 }
 
@@ -341,13 +531,14 @@ function scheduleThumbUpdate() {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function buildDots() {
-  const n = projects.shotCount();
+  const n = booth.shotCount();
   const dots = $('shotDots');
   dots.innerHTML = '';
   for (let i = 0; i < n; i++) dots.append(el('span'));
   setDots(state.shots.filter(Boolean).length);
-  $('shootHint').innerHTML = `press <kbd>space</kbd> · ${n === 1 ? 'one photo' : `${n} photos`}, ${device.countdown} seconds apart · tap a photo on the card to retake it`;
-  $('shutter').querySelector('.shutter-label').textContent = n === 1 ? 'take a photo' : 'take photos';
+  const how = isMobile ? 'Tap the shutter' : 'Press <kbd>space</kbd>';
+  $('shootHint').innerHTML = `${how} · ${n === 1 ? 'one photo' : `${n} photos, ${device.countdown} s apart`} · tap a photo on the card to retake it`;
+  $('shutter').setAttribute('aria-label', n === 1 ? 'Take a photo' : 'Take photos');
 }
 function setDots(n) {
   [...$('shotDots').children].forEach((d, i) => d.classList.toggle('done', i < n));
@@ -379,14 +570,14 @@ function fireFlash() {
 }
 
 async function runSession() {
-  if (state.busy || !state.stream) return;
-  if (state.workspace !== 'studio') return;
+  if (state.busy || !state.stream || state.view !== 'studio') return;
   state.busy = true;
+  selectSticker(-1);
   $('shutter').disabled = true;
   state.shots = [];
   state.session = null;
   state.takenAt = new Date();
-  const n = projects.shotCount();
+  const n = booth.shotCount();
   setDots(0);
   updateEyeline(true);
   refreshCard();
@@ -417,7 +608,7 @@ async function shotsToBlobs(shots) {
 async function saveToRoll() {
   try {
     const blobs = await shotsToBlobs(state.shots);
-    state.session = await projects.addSession({ shots: blobs, takenAt: state.takenAt, thumb: await thumbJpeg() });
+    state.session = await booth.addSession({ shots: blobs, takenAt: state.takenAt, thumb: await thumbJpeg() });
   } catch (err) {
     toast(`Couldn't save to the film roll: ${err.message}`);
   }
@@ -438,6 +629,7 @@ async function retakeAt(event) {
   const i = L.frames.findIndex((f) => x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h);
   if (i < 0) return;
   state.busy = true;
+  selectSticker(-1);
   $('shutter').disabled = true;
   syncCardActions();
   updateEyeline(true);
@@ -449,7 +641,7 @@ async function retakeAt(event) {
     if (state.session) {
       state.session.shots = await shotsToBlobs(state.shots);
       state.session.thumb = await thumbJpeg();
-      await projects.updateSession(state.session);
+      await booth.updateSession(state.session);
     }
     toast(`Photo ${i + 1} retaken.`);
   } finally {
@@ -469,11 +661,11 @@ function clearShots() {
   renderRoll();
 }
 
-// Photos from the device instead of the camera (also fills zines).
+// Photos from the device instead of the camera.
 async function importPhotos(files) {
   const list = [...files].filter((f) => f.type.startsWith('image/'));
   if (!list.length) return;
-  const n = projects.shotCount();
+  const n = booth.shotCount();
   toast(`Adding ${list.length} photo${list.length > 1 ? 's' : ''}…`);
   const canvases = [];
   for (const f of list) {
@@ -516,7 +708,6 @@ let resultUrl = null;
 async function showResult() {
   $('shareMenu').hidden = true;
   setStatus('Developing…');
-  $('resultProject').textContent = P().name;
   const out = await buildOutputs();
   if (resultUrl) URL.revokeObjectURL(resultUrl);
   resultUrl = URL.createObjectURL(out.cardJpg);
@@ -524,22 +715,25 @@ async function showResult() {
   $('result').dataset.kind = $('stripHolder').dataset.kind;
   openDialog($('result'));
   state.pendingPrint = false;
-  if (device.autoPrint && state.printer.connected && state.printer.ready) {
-    await printCard();
-  } else if (device.autoPrint && state.printer.server) {
+  if (!device.autoPrint) return setStatus('Ready to share, save or print.');
+  if (state.printer.connected && state.printer.ready) return printCard();
+  if (bluetoothPrinter()?.connected) return printCard();
+  if (state.printer.server) {
     state.pendingPrint = true;
     setStatus(
       state.printer.connected
-        ? `Printer isn't ready (${(state.printer.reasons || []).join(', ') || state.printer.state}). It will print as soon as it is.`
-        : 'Looking for a Wi-Fi or Bluetooth printer… your card will print as soon as one is found.',
+        ? `The printer isn't ready (${(state.printer.reasons || []).join(', ') || state.printer.state}). Your card will print as soon as it is.`
+        : 'Looking for a Wi-Fi or Bluetooth printer… your card prints as soon as one is found.',
     );
-    watchForPrinter();
-  } else {
-    setStatus('Ready to share, save or print.');
+    return watchForPrinter();
   }
+  // Website without the desktop app: open the print dialog by itself on
+  // computers (Chrome started with --kiosk-printing prints silently).
+  if (!isMobile) return printCard({ auto: true });
+  setStatus('Ready to share, save or print.');
 }
 
-const SHARE_TEXT = 'Made with Selfie Studio by Storitellah ✨';
+const SHARE_TEXT = 'Made with Selfie Studio by Storitellah';
 
 async function shareCard() {
   if (!state.shots.some(Boolean)) return;
@@ -547,7 +741,7 @@ async function shareCard() {
   const file = cardFile(out);
   if (canShareFiles(file)) {
     try {
-      await navigator.share({ files: [file], title: P().name, text: SHARE_TEXT });
+      await navigator.share({ files: [file], title: 'Selfie Studio', text: SHARE_TEXT });
       return;
     } catch (err) {
       if (err.name === 'AbortError') return;
@@ -585,7 +779,7 @@ async function shareVia(kind) {
       await copyCard();
       toast('Card copied. Paste it anywhere.');
     } catch {
-      toast("This browser can't copy images. Use “save to this device” instead.");
+      toast("This browser can't copy images. Use “Save to this device” instead.");
     }
     return;
   }
@@ -610,7 +804,7 @@ async function cardAction(action) {
 }
 
 // ---------------------------------------------------------------------------
-// Printing
+// Printing: desktop app (Wi-Fi / Bluetooth / USB) → Bluetooth from the browser → print dialog
 
 let printerWatch = null;
 function watchForPrinter() {
@@ -643,7 +837,7 @@ async function sheetForPrinter() {
   return jpg;
 }
 
-async function printCard() {
+async function printCard({ auto = false } = {}) {
   if (!state.shots.some(Boolean) || state.printing) return;
   state.printing = true;
   const buttons = document.querySelectorAll('[data-action="print"]');
@@ -651,18 +845,25 @@ async function printCard() {
   try {
     const out = await buildOutputs();
     const F = getFormat(S().format);
+    const bt = bluetoothPrinter();
     if (state.printer.connected) {
-      setStatus(`Sending to ${state.printer.name || 'printer'}…`);
+      setStatus(`Sending to ${state.printer.name || 'the printer'}…`);
       setChip('busy', 'Printing…');
       await printViaServer(await sheetForPrinter(), device.copies);
       const what = F.perSheet === 2 ? ` (${device.copies * 2} strips, cut down the middle)` : '';
       setStatus(`Printing ${device.copies} sheet${device.copies > 1 ? 's' : ''} on ${describePaper(state.printer.paper)} paper${what} on ${state.printer.name || 'your printer'}.`, 'ok');
+    } else if (bt?.connected) {
+      setStatus(`Sending to ${bt.name} over Bluetooth…`);
+      const img = await createImageBitmap(out.cardJpg);
+      for (let c = 0; c < device.copies; c++) await printBluetooth(img);
+      img.close?.();
+      setStatus(`Printed on ${bt.name}.`, 'ok');
     } else if (isMobile && canShareFiles(sheetFile(out))) {
       setStatus('Choose Print, then 4×6 photo paper.');
       await shareFile(sheetFile(out));
       setStatus('Sent to the share sheet.');
     } else {
-      setStatus('Opening print dialog: choose 4×6 photo paper, borderless, 100% scale.');
+      setStatus(auto ? 'Printing… choose your printer and 4×6 photo paper, borderless, 100% scale.' : 'Opening the print dialog: choose 4×6 photo paper, borderless, 100% scale.');
       await printViaBrowser(out.sheetJpg);
       setStatus('Sent to the print dialog.');
     }
@@ -691,14 +892,16 @@ async function refreshPrinter() {
   const wasReady = state.printer.connected && state.printer.ready;
   state.printer = p;
   const via = TRANSPORT[p.transport] ? ` · ${TRANSPORT[p.transport]}` : '';
-  if (!p.server) setChip('idle', 'print');
-  else if (p.connected && p.ready) setChip('ready', `${p.name || 'Printer'}${via}`);
+  const bt = bluetoothPrinter();
+  if (p.connected && p.ready) setChip('ready', `${p.name || 'Printer'}${via}`);
+  else if (bt?.connected) setChip('ready', `${bt.name} · Bluetooth`);
+  else if (!p.server) setChip('idle', 'Printer');
   else if (p.connected) setChip('error', `${p.name || 'Printer'} · ${p.reasons?.[0] || p.state}`);
-  else setChip('idle', p.uri ? 'printer offline' : 'finding printer…');
+  else setChip('idle', p.uri ? 'Printer offline' : 'Finding printer…');
 
   if (p.connected && p.ready && state.pendingPrint && device.autoPrint && state.shots.some(Boolean) && !state.printing) {
     state.pendingPrint = false;
-    toast(`Found ${p.name || 'a printer'}${via}. Printing your card!`);
+    toast(`Found ${p.name || 'a printer'}${via}. Printing your card.`);
     printCard();
   } else if (p.connected && p.ready && !wasReady && p.name && printerChecked && state.view === 'studio') {
     toast(`Printer connected: ${p.name}${via}`);
@@ -715,26 +918,26 @@ function describePaper(p) {
 
 /** A recognisable test sheet: colour bars, numbers and the date. */
 async function testSheet() {
-  const shots = ['#ff6b5b', '#ffc928', '#4cc38a', '#7fd3ff'].map((colour, i) => {
+  const shots = ['#e5533c', '#f2b632', '#3aa676', '#3d7bd9'].map((colour, i) => {
     const c = document.createElement('canvas');
     c.width = 1200;
     c.height = 860;
     const g = c.getContext('2d');
     g.fillStyle = colour;
     g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = 'rgba(255,255,255,0.85)';
+    g.fillStyle = 'rgba(255,255,255,0.9)';
     g.fillRect(0, c.height * 0.62, c.width, c.height * 0.38);
-    g.fillStyle = '#1d1b19';
+    g.fillStyle = '#111';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = '700 300px "Shantell Sans", sans-serif';
+    g.font = '700 300px Inter, Arial, sans-serif';
     g.fillText(String(i + 1), c.width / 2, c.height * 0.32);
-    g.font = '700 110px "Shantell Sans", sans-serif';
-    g.fillText(i === 0 ? 'test print ✓' : ['colour', 'edges', 'cut ↕'][i - 1], c.width / 2, c.height * 0.81);
+    g.font = '600 100px Inter, Arial, sans-serif';
+    g.fillText(i === 0 ? 'Test print ✓' : ['Colour', 'Edges', 'Cut ↕'][i - 1], c.width / 2, c.height * 0.81);
     return c;
   });
   await loadFonts();
-  const strip = renderCard(shots, { format: 'classic', look: getLook('natural'), backdrop: 'white', caption: 'Selfie Studio test', stamp: formatStamp(new Date()), dpi: 300, placeholder: false });
+  const strip = renderCard(shots, { format: 'classic', look: getLook('natural'), backdrop: 'white', caption: 'Selfie Studio test', captionFont: 'modern', stamp: formatStamp(new Date()), dpi: 300, placeholder: false });
   shots.forEach(releaseCanvas);
   const sheet = renderSheet(strip, { backdrop: 'white', dpi: PRINT_DPI, paper: printerPaper() });
   releaseCanvas(strip);
@@ -748,7 +951,15 @@ async function runTestPrint() {
   btn.disabled = true;
   $('printerDetail').textContent = 'Checking the printer…';
   try {
+    const bt = bluetoothPrinter();
     const p = await refreshPrinter();
+    if (!p.connected && bt?.connected) {
+      const img = await createImageBitmap(await testSheet());
+      await printBluetooth(img);
+      img.close?.();
+      $('printerDetail').textContent = `✓ Test print sent to ${bt.name}.`;
+      return;
+    }
     if (!p.connected) throw new Error(p.message || 'No printer connected');
     if (!p.ready) throw new Error(`${p.name} isn't ready: ${p.reasons?.join(', ') || p.state}`);
     $('printerDetail').textContent = `Sending a test print to ${p.name}…`;
@@ -767,30 +978,48 @@ async function checkTypedPrinter() {
   $('printerDetail').textContent = `Checking ${uri}…`;
   const r = await checkPrinter(uri).catch((err) => ({ ok: false, message: err.message }));
   $('printerDetail').textContent = r.ok
-    ? `✓ Found ${r.model || r.name || 'a printer'}: ${r.ready ? 'ready' : r.reasons?.join(', ') || r.state}${r.paper ? ` · paper ${describePaper(r.paper)}` : ''}. Press “use this printer”.`
+    ? `✓ Found ${r.model || r.name || 'a printer'}: ${r.ready ? 'ready' : r.reasons?.join(', ') || r.state}${r.paper ? ` · paper ${describePaper(r.paper)}` : ''}. Press “Use this printer”.`
     : `✗ Couldn't reach ${uri}: ${r.message}`;
+}
+
+function syncBluetoothUi() {
+  const bt = bluetoothPrinter();
+  $('btSection').hidden = !bluetoothSupported();
+  $('btWidth').value = String(device.btWidth);
+  $('btStatus').textContent = bt?.connected ? `✓ Connected to ${bt.name}. Cards print here automatically.` : '';
+  $('btConnect').lastChild.textContent = bt?.connected ? 'Connect a different printer' : 'Connect Bluetooth printer';
+}
+
+async function connectBt() {
+  try {
+    $('btStatus').textContent = 'Choose your printer in the list…';
+    const p = await connectBluetooth({ width: device.btWidth });
+    toast(`Bluetooth printer connected: ${p.name}`);
+  } catch (err) {
+    $('btStatus').textContent = err.name === 'NotFoundError' ? '' : `✗ ${err.message}`;
+  }
+  syncBluetoothUi();
+  refreshPrinter();
 }
 
 async function openPrinterDialog() {
   const dlg = $('printerDialog');
   const p = await refreshPrinter();
+  const bt = bluetoothPrinter();
   const via = TRANSPORT[p.transport] ? ` over ${TRANSPORT[p.transport]}` : '';
-  $('printerDetail').textContent = !p.server
-    ? "This is the website version. Websites can't reach printers on your home Wi-Fi, so install Selfie Studio on your computer (below) to print automatically. From this page, Print uses your device's own print dialog."
-    : p.connected
-      ? `Connected${via}: ${p.model || p.name} (${p.ready ? 'ready' : p.reasons?.join(', ') || p.state}) · paper ${describePaper(p.paper)}${p.source === 'auto' ? ' · found automatically' : ''}`
-      : p.message || 'Not connected.';
-  $('testPrint').disabled = !(p.connected && p.ready);
-  $('testPrint').hidden = !p.server;
+  $('printerDetail').textContent = p.connected
+    ? `Connected${via}: ${p.model || p.name} (${p.ready ? 'ready' : p.reasons?.join(', ') || p.state}) · paper ${describePaper(p.paper)}${p.source === 'auto' ? ' · found automatically' : ''}`
+    : bt?.connected
+      ? `Connected over Bluetooth: ${bt.name}.`
+      : p.server
+        ? p.message || 'Looking for printers…'
+        : 'No printer connected yet. Connect a Bluetooth printer below, or install the desktop app for Wi-Fi printers. Print always works through your browser’s print dialog.';
+  $('testPrint').disabled = !((p.connected && p.ready) || bt?.connected);
   $('getApp').hidden = !!p.server;
-  for (const id of ['printerList', 'scanPrinters', 'printerUri', 'checkPrinterBtn', 'borderless', 'useAuto', 'savePrinter']) {
-    const node = $(id).closest('.uri-row') || $(id).closest('label') || $(id);
-    node.hidden = !p.server;
-  }
-  for (const h of dlg.querySelectorAll('h3:not(.get-app h3)')) h.hidden = !p.server;
-  dlg.querySelector('.printer-form > .small-print').hidden = !p.server;
+  $('netSection').hidden = !p.server;
   $('printerUri').value = p.source === 'manual' ? p.uri : '';
   $('borderless').checked = p.borderless !== false;
+  syncBluetoothUi();
   openDialog(dlg);
   if (p.server) scan(false);
 }
@@ -801,7 +1030,7 @@ async function scan(refresh) {
   try {
     const printers = await listPrinters(refresh);
     list.innerHTML = '';
-    if (!printers.length) list.innerHTML = '<li class="muted">No printers answered. Make sure the printer is on the same Wi-Fi.</li>';
+    if (!printers.length) list.innerHTML = '<li class="muted">No printers answered. Make sure the printer is on and on the same Wi-Fi.</li>';
     for (const pr of printers) {
       const b = el('button', { type: 'button', 'aria-pressed': String(pr.uri === state.printer.uri), onclick: () => ($('printerUri').value = pr.uri) }, el('span', { text: pr.name }), el('small', { text: pr.uri }));
       list.append(el('li', {}, b));
@@ -822,18 +1051,20 @@ async function savePrinter(uri) {
 }
 
 // ---------------------------------------------------------------------------
-// Panel: templates
+// Template previews (studio panel and home page)
 
-const thumbUrls = new Map(); // template id → object URL
+const thumbUrls = new Map(); // `${id}:${height}` → object URL
 const thumbQueue = [];
 let thumbBusy = false;
 
-function templatePreview(t, img) {
-  if (thumbUrls.has(t.id)) {
-    img.src = thumbUrls.get(t.id);
+function templatePreview(t, img, height = 260) {
+  const key = `${t.id}:${height}`;
+  if (thumbUrls.has(key)) {
+    img.src = thumbUrls.get(key);
+    img.closest('.is-loading')?.classList.remove('is-loading');
     return;
   }
-  thumbQueue.push([t, img]);
+  thumbQueue.push([t, img, height]);
   if (!thumbBusy) drainThumbs();
 }
 
@@ -841,86 +1072,117 @@ async function drainThumbs() {
   thumbBusy = true;
   await loadFonts();
   while (thumbQueue.length) {
-    const [t, img] = thumbQueue.shift();
-    if (!thumbUrls.has(t.id)) {
+    const [t, img, height] = thumbQueue.shift();
+    const key = `${t.id}:${height}`;
+    if (!thumbUrls.has(key)) {
       const F = getFormat(t.style.format);
-      const dpi = Math.round(260 / F.size.h);
-      const frameImage = t.style.frame ? await loadFrame(t.style.frame) : null;
-      const card = renderCard(sampleShots(F.shots, TEMPLATES.indexOf(t) % 6, 360, 270), {
-        ...t.style,
-        look: getLook(t.style.look),
-        frameImage,
+      const dpi = Math.round(height / F.size.h);
+      const style = booth.styleFromTemplate(t.id);
+      const when = new Date(2026, 5, 6, 16, 20);
+      const px = Math.max(360, Math.round(dpi * 2.2));
+      const card = renderCard(sampleShots(F.shots, TEMPLATES.indexOf(t) % 6, px, Math.round(px * 0.75)), {
+        ...style,
+        look: getLook(style.look),
         caption: t.ideas[0] || '',
-        stampText: t.style.postage ? 'Selfie' : '',
-        stampValues: t.style.postage ? ['25'] : [],
-        stamp: formatStamp(new Date(2026, 5, 6, 16, 20)),
+        stampText: style.postage ? 'Selfie' : '',
+        stampValues: style.postage ? ['25'] : [],
+        stamp: formatStamp(when),
+        date: when,
         dpi,
       });
       const blob = await canvasToJpeg(card, { quality: 0.86 });
       releaseCanvas(card);
-      thumbUrls.set(t.id, URL.createObjectURL(blob));
+      thumbUrls.set(key, URL.createObjectURL(blob));
     }
-    img.src = thumbUrls.get(t.id);
+    img.src = thumbUrls.get(key);
+    img.closest('.is-loading')?.classList.remove('is-loading');
     await new Promise((r) => requestAnimationFrame(r));
   }
   thumbBusy = false;
 }
 
-function buildTemplateGrid(grid, groups, groupKey, onPick, selectedId) {
+function templateMatches(t) {
+  if (state.templateGroup !== 'all' && t.group !== state.templateGroup) return false;
+  const q = state.templateQuery.trim().toLowerCase();
+  if (!q) return true;
+  const group = TEMPLATE_GROUPS.find((g) => g.id === t.group)?.label || '';
+  return [t.name, group, getFormat(t.style.format).name, getLook(t.style.look).name, ...t.ideas].join(' ').toLowerCase().includes(q);
+}
+
+function buildTemplateGroups() {
+  const groups = $('templateGroups');
   groups.innerHTML = '';
   for (const g of TEMPLATE_GROUPS) {
+    const n = g.id === 'all' ? TEMPLATES.length : TEMPLATES.filter((t) => t.group === g.id).length;
     groups.append(
-      el('button', {
-        type: 'button',
-        role: 'tab',
-        'aria-selected': String(state[groupKey] === g.id),
-        text: g.label,
-        onclick: () => {
-          state[groupKey] = g.id;
-          buildTemplateGrid(grid, groups, groupKey, onPick, selectedId);
+      el(
+        'button',
+        {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': String(state.templateGroup === g.id),
+          onclick: () => {
+            state.templateGroup = g.id;
+            buildTemplateGroups();
+            buildTemplateGrid();
+          },
         },
-      }),
+        g.label,
+        el('small', { text: String(n) }),
+      ),
     );
   }
+}
+
+let templateIo = null;
+function buildTemplateGrid() {
+  const grid = $('templateGrid');
   grid.innerHTML = '';
-  const io = 'IntersectionObserver' in window ? new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      io.unobserve(e.target);
-      const t = getTemplate(e.target.dataset.template);
-      templatePreview(t, e.target.querySelector('img'));
-    }
-  }, { rootMargin: '200px' }) : null;
-  for (const t of TEMPLATES.filter((x) => state[groupKey] === 'all' || x.group === state[groupKey])) {
+  templateIo?.disconnect();
+  templateIo =
+    'IntersectionObserver' in window
+      ? new IntersectionObserver(
+          (entries) => {
+            for (const e of entries) {
+              if (!e.isIntersecting) continue;
+              templateIo.unobserve(e.target);
+              templatePreview(getTemplate(e.target.dataset.template), e.target.querySelector('img'));
+            }
+          },
+          { rootMargin: '200px' },
+        )
+      : null;
+  const list = TEMPLATES.filter(templateMatches);
+  const active = booth.matchesTemplate() ? booth.template : null;
+  if (!list.length) grid.append(el('p', { class: 'empty', text: 'No templates match. Try another word.' }));
+  for (const t of list) {
     const F = getFormat(t.style.format);
     const card = el(
       'button',
-      { type: 'button', class: 'template-card', role: 'option', 'aria-selected': String(t.id === selectedId()), dataset: { template: t.id, kind: F.size.w > F.size.h ? 'wide' : F.perSheet === 2 ? 'strip' : 'card' }, onclick: () => onPick(t.id) },
-      el('span', { class: 'template-thumb' }, el('img', { alt: '', loading: 'lazy' })),
+      { type: 'button', class: 'template-card is-loading', role: 'option', 'aria-selected': String(t.id === active), dataset: { template: t.id, kind: cardKind(F) }, onclick: () => pickTemplate(t.id) },
+      el('span', { class: 'template-thumb' }, el('img', { alt: '' })),
       el('span', { class: 'template-name', text: t.name }),
-      el('span', { class: 'template-meta', text: F.name.toLowerCase() }),
+      el('span', { class: 'template-meta', text: `${F.name} · ${getLook(t.style.look).name}` }),
     );
     grid.append(card);
-    if (io) io.observe(card);
+    if (templateIo) templateIo.observe(card);
     else templatePreview(t, card.querySelector('img'));
   }
 }
 
+function pickTemplate(id) {
+  selectSticker(-1);
+  booth.applyTemplate(id);
+  toast(`${getTemplate(id).name} applied. Add a caption under Layout if you like.`, 3000);
+}
+
 function syncTemplateSelection() {
-  const active = projects.matchesTemplate(P()) ? P().template : null;
+  const active = booth.matchesTemplate() ? booth.template : null;
   for (const c of document.querySelectorAll('#templateGrid .template-card')) c.setAttribute('aria-selected', String(c.dataset.template === active));
 }
 
-function buildTemplatesPanel() {
-  $('templateCount').textContent = `${TEMPLATES.length} ready to go`;
-  buildTemplateGrid($('templateGrid'), $('templateGroups'), 'templateGroup', (id) => {
-    projects.applyTemplate(id);
-    toast(`Template: ${getTemplate(id).name}. Captions are up to you; try an idea under style.`, 3500);
-  }, () => (projects.matchesTemplate(P()) ? P().template : null));
-}
-
 // ---------------------------------------------------------------------------
-// Panel: style (layout, paper, caption, frame, tilt, stamps)
+// Panel: layout (format, paper, caption, finish)
 
 function buildFormatPicker() {
   const wrap = $('formatPicker');
@@ -934,12 +1196,12 @@ function buildFormatPicker() {
     const g = c.getContext('2d');
     g.fillStyle = '#fff';
     g.fillRect(0, 0, c.width, c.height);
-    g.fillStyle = '#1d1b19';
+    g.fillStyle = '#2a2a2e';
     for (const f of L.frames) g.fillRect(f.x * k, f.y * k, f.w * k, f.h * k);
     wrap.append(
       el(
         'button',
-        { type: 'button', class: 'format-btn', role: 'radio', dataset: { format: F.id }, title: `${F.name} · ${F.note}`, onclick: () => projects.updateStyle({ format: F.id }) },
+        { type: 'button', class: 'format-btn', role: 'radio', dataset: { format: F.id }, title: `${F.name} · ${F.note}`, onclick: () => booth.updateStyle({ format: F.id }) },
         el('span', { class: 'format-icon' }, c),
         el('span', { class: 'format-name', text: F.name }),
         el('span', { class: 'format-note', text: F.note }),
@@ -948,24 +1210,32 @@ function buildFormatPicker() {
   }
 }
 
-function buildSwatches(container, current, onPick) {
+function buildSwatches() {
+  const container = $('backdrops');
   container.innerHTML = '';
   for (const bd of Object.values(BACKDROPS)) {
-    const b = el('button', { type: 'button', class: 'swatch', role: 'radio', 'aria-checked': String(bd.id === current), title: bd.label, 'aria-label': bd.label, onclick: () => onPick(bd.id) }, el('i', { style: `background:${bd.paper}` }), el('span', { text: bd.label }));
-    container.append(b);
+    container.append(el('button', { type: 'button', class: 'swatch', role: 'radio', 'aria-checked': String(bd.id === S().backdrop), title: bd.label, 'aria-label': bd.label, onclick: () => booth.updateStyle({ backdrop: bd.id }) }, el('i', { style: `background:${bd.paper}` })));
   }
 }
 
-function buildFontPicker(container, current, onPick) {
+function buildFontPicker() {
+  const container = $('captionFonts');
   container.innerHTML = '';
   for (const [id, f] of Object.entries(CAPTION_FONTS)) {
-    container.append(el('button', { type: 'button', role: 'radio', 'aria-checked': String(id === current), title: f.label, style: `font-family:${f.family};font-weight:${f.weight.replace('italic ', '')};font-style:${f.weight.includes('italic') ? 'italic' : 'normal'}`, text: f.upper ? 'AA' : 'Aa', onclick: () => onPick(id) }));
+    container.append(
+      el(
+        'button',
+        { type: 'button', role: 'radio', 'aria-checked': String(id === S().captionFont), title: f.label, onclick: () => booth.updateStyle({ captionFont: id }) },
+        el('span', { class: 'font-sample', style: `font-family:${f.family};font-weight:${f.weight.replace('italic ', '')};font-style:${f.weight.includes('italic') ? 'italic' : 'normal'}`, text: f.upper ? 'AB' : 'Ab' }),
+        el('span', { class: 'font-name', text: f.label }),
+      ),
+    );
   }
 }
 
-const GENERIC_IDEAS = ['Best day ever', 'Us', 'Say cheese!', 'Good times'];
+const GENERIC_IDEAS = ['Best day ever', 'Us', 'Good times', 'Est. 2026'];
 function buildCaptionIdeas() {
-  const t = getTemplate(P().template);
+  const t = getTemplate(booth.template);
   const ideas = (t?.ideas?.length ? t.ideas : GENERIC_IDEAS).slice(0, 4);
   const wrap = $('captionIdeas');
   wrap.innerHTML = '';
@@ -977,45 +1247,57 @@ function buildCaptionIdeas() {
         text: idea,
         onclick: () => {
           $('caption').value = idea;
-          projects.updateText({ caption: idea });
+          booth.updateText({ caption: idea });
         },
       }),
     );
   }
 }
 
-function buildFramePicker() {
-  const wrap = $('framePicker');
-  wrap.innerHTML = '';
-  for (const f of [{ id: '', name: 'No frame' }, ...FRAMES]) {
-    const b = el('button', { type: 'button', class: 'frame-btn', role: 'radio', title: f.name, 'aria-label': f.name, dataset: { frame: f.id }, onclick: () => projects.updateStyle({ frame: f.id || null }) });
-    b.append(f.src ? el('img', { src: f.src, alt: '' }) : document.createTextNode('none'));
-    wrap.append(b);
-  }
-}
-
-async function syncFrame() {
-  const id = S().frame;
-  state.frameImg = await loadFrame(id);
-  for (const b of document.querySelectorAll('[data-frame]')) b.setAttribute('aria-checked', String((b.dataset.frame || null) === (id || null)));
-  refreshCard();
-}
-
-function syncStylePanel() {
+function syncLayoutPanel() {
   const s = S();
   for (const b of document.querySelectorAll('[data-format]')) b.setAttribute('aria-checked', String(b.dataset.format === s.format));
-  buildSwatches($('backdrops'), s.backdrop, (id) => projects.updateStyle({ backdrop: id }));
-  buildFontPicker($('captionFonts'), s.captionFont, (id) => projects.updateStyle({ captionFont: id }));
+  buildSwatches();
+  buildFontPicker();
   $('tilt').checked = s.tilt;
   $('postage').checked = s.postage;
   $('stampOptions').hidden = !s.postage;
   for (const b of document.querySelectorAll('#stampOptions [data-shape]')) b.setAttribute('aria-checked', String(b.dataset.shape === s.stampShape));
-  document.documentElement.dataset.backdrop = s.backdrop;
 }
 
 function syncTextFields() {
   for (const id of ['caption', 'stampText', 'stampValues']) if (document.activeElement !== $(id)) $(id).value = X()[id];
   buildCaptionIdeas();
+}
+
+// ---------------------------------------------------------------------------
+// Panel: frames
+
+function buildFramePicker() {
+  const wrap = $('framePicker');
+  wrap.innerHTML = '';
+  const a = slotAspect();
+  const w = 200;
+  const h = Math.round(w / a);
+  const base = sampleShots(1, 0, w, h)[0];
+  const bd = getBackdrop(S().backdrop);
+  const make = (id, name) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const g = c.getContext('2d');
+    g.drawImage(base, 0, 0);
+    if (id) drawFrame(g, id, { x: 0, y: 0, w, h }, { paper: bd.paper, ink: bd.ink, date: new Date(2026, 5, 6) });
+    return el('button', { type: 'button', class: 'frame-btn', role: 'radio', title: name, 'aria-checked': String((S().frame || null) === (id || null)), dataset: { frame: id || '' }, onclick: () => booth.updateStyle({ frame: id || null }) }, c, el('span', { text: name }));
+  };
+  wrap.append(el('div', { class: 'frame-grid' }, make(null, 'None')));
+  for (const g of FRAME_GROUPS) {
+    wrap.append(el('h3', { class: 'field-label', text: g.label }), el('div', { class: 'frame-grid' }, ...FRAMES.filter((f) => f.group === g.id).map((f) => make(f.id, f.name))));
+  }
+}
+
+function syncFrames() {
+  for (const b of document.querySelectorAll('[data-frame]')) b.setAttribute('aria-checked', String((b.dataset.frame || null) === (S().frame || null)));
 }
 
 // ---------------------------------------------------------------------------
@@ -1030,7 +1312,8 @@ function buildLookPicker() {
       el('button', {
         type: 'button',
         role: 'tab',
-        text: g.label,
+        text: g.id === 'snapseed' ? 'Snapseed' : g.label,
+        title: g.label,
         'aria-selected': String(g.id === state.lookGroup),
         onclick: () => {
           state.lookGroup = g.id;
@@ -1047,7 +1330,7 @@ function buildLookPicker() {
     const c = document.createElement('canvas');
     c.width = 168;
     c.height = Math.round(168 / a);
-    const b = el('button', { type: 'button', class: 'look', role: 'option', 'aria-selected': String(look.id === S().look), dataset: { look: look.id }, onclick: () => projects.updateStyle({ look: look.id }) }, c, el('span', { text: look.name }));
+    const b = el('button', { type: 'button', class: 'look', role: 'option', 'aria-selected': String(look.id === S().look), dataset: { look: look.id }, onclick: () => booth.updateStyle({ look: look.id }) }, c, el('span', { text: look.name }));
     list.append(b);
     thumbs.set(look.id, c);
   }
@@ -1056,7 +1339,9 @@ function buildLookPicker() {
 
 function updateThumbs() {
   const live = state.video.readyState >= 2;
-  const sample = live ? null : sampleShots(1, 2, 336, Math.round(336 / slotAspect()))[0];
+  const first = thumbs.values().next().value;
+  if (!first) return;
+  const sample = live ? null : sampleShots(1, 2, first.width * 2, first.height * 2)[0];
   for (const [id, c] of thumbs) {
     const ctx = c.getContext('2d', { willReadFrequently: true });
     if (live) drawVideo(ctx, c.width, c.height);
@@ -1064,14 +1349,19 @@ function updateThumbs() {
     applyLook(ctx, c.width, c.height, getLook(id), { seed: 3 });
   }
 }
-setInterval(() => state.view === 'studio' && device.tab === 'look' && updateThumbs(), 1500);
+setInterval(() => state.view === 'studio' && device.tab === 'look' && state.video.readyState >= 2 && updateThumbs(), 1500);
 
 function syncLooks() {
+  const group = getLook(S().look).group;
+  if (group !== state.lookGroup && !$('looks').querySelector(`[data-look="${S().look}"]`)) {
+    state.lookGroup = group;
+    buildLookPicker();
+  }
   for (const b of $('looks').children) b.setAttribute('aria-selected', String(b.dataset.look === S().look));
 }
 
 // ---------------------------------------------------------------------------
-// Panel: stickers
+// Panel: stickers (tap to add; drag on the preview)
 
 function buildStickerShelves() {
   const wrap = $('stickerShelves');
@@ -1084,27 +1374,39 @@ function buildStickerShelves() {
       const b = el('button', {
         type: 'button',
         class: 'sticker-btn',
-        title: s.name,
-        'aria-label': s.name,
+        title: `Add ${s.name}`,
+        'aria-label': `Add ${s.name}`,
         dataset: { sticker: s.id },
-        onclick: () => {
-          const on = S().stickers.includes(s.id);
-          b.classList.remove('pop');
-          void b.offsetWidth;
-          if (!on) b.classList.add('pop');
-          projects.updateStyle({ stickers: on ? S().stickers.filter((x) => x !== s.id) : [...S().stickers, s.id] });
-        },
+        onclick: () => addSticker(s.id),
       });
       b.append(stickerIcon(s.id, px));
       grid.append(b);
     }
-    wrap.append(el('p', { class: 'field-label', text: g.label.toLowerCase() }), grid);
+    wrap.append(el('h3', { class: 'field-label', text: g.label }), grid);
   }
   syncStickers();
 }
 
+function addSticker(id) {
+  const list = S().stickers;
+  if (list.length >= MAX_STICKERS) return toast(`Up to ${MAX_STICKERS} stickers. Remove one first.`);
+  list.push(nextPlacement(list, id, slotAspect()));
+  selectSticker(list.length - 1);
+  stickersChanged({ persist: true });
+  if (window.matchMedia('(max-width: 900px)').matches) $('viewfinder').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
 function syncStickers() {
-  for (const b of document.querySelectorAll('[data-sticker]')) b.setAttribute('aria-pressed', String(S().stickers.includes(b.dataset.sticker)));
+  const counts = {};
+  for (const p of S().stickers) counts[p.id] = (counts[p.id] || 0) + 1;
+  for (const b of document.querySelectorAll('[data-sticker]')) {
+    b.setAttribute('aria-pressed', String(!!counts[b.dataset.sticker]));
+    b.dataset.count = counts[b.dataset.sticker] > 1 ? counts[b.dataset.sticker] : '';
+  }
+  const n = S().stickers.length;
+  $('stickerCount').textContent = n ? `${n} on the photo` : 'No stickers yet';
+  $('stickerClear').disabled = !n;
+  if (state.selected >= n) selectSticker(-1);
 }
 
 // ---------------------------------------------------------------------------
@@ -1113,23 +1415,24 @@ function syncStickers() {
 let rollUrls = [];
 async function renderRoll() {
   const list = $('rollList');
-  const sessions = await projects.sessions();
+  const sessions = await booth.sessions();
   rollUrls.forEach((u) => URL.revokeObjectURL(u));
   rollUrls = [];
   list.innerHTML = '';
-  $('rollCount').textContent = sessions.length ? `${sessions.length} card${sessions.length > 1 ? 's' : ''}` : '';
-  $('rollZip').hidden = !sessions.length;
+  $('rollCount').textContent = sessions.length ? String(sessions.length) : '';
+  $('rollZip').hidden = $('rollClear').hidden = !sessions.length;
   if (!sessions.length) {
-    list.append(el('p', { class: 'roll-empty', text: 'Cards you make in this project collect here.' }));
+    list.append(el('p', { class: 'roll-empty', text: 'Cards you make appear here. They stay on this device.' }));
     return;
   }
   for (const s of sessions) {
     const url = s.thumb ? URL.createObjectURL(s.thumb) : '';
     if (url) rollUrls.push(url);
+    const when = new Date(s.takenAt).toLocaleString();
     const item = el(
       'div',
       { class: 'roll-item', role: 'option', 'aria-selected': String(state.session?.id === s.id) },
-      el('button', { type: 'button', class: 'roll-open', title: new Date(s.takenAt).toLocaleString(), 'aria-label': `Open card from ${new Date(s.takenAt).toLocaleString()}`, onclick: () => openSession(s) }, url ? el('img', { src: url, alt: '' }) : el('span', { text: '…' })),
+      el('button', { type: 'button', class: 'roll-open', title: when, 'aria-label': `Open card from ${when}`, onclick: () => openSession(s) }, url ? el('img', { src: url, alt: '' }) : el('span', { text: '…' })),
       el('button', { type: 'button', class: 'roll-del', title: 'Delete this card', 'aria-label': 'Delete this card', onclick: () => deleteSession(s) }, icon('close')),
     );
     list.append(item);
@@ -1148,232 +1451,116 @@ async function openSession(s) {
 }
 
 async function deleteSession(s) {
-  if (!(await ask({ title: 'Delete this card?', body: 'Its photos are removed from this project and its zine.', ok: 'delete', danger: true }))) return;
-  await projects.removeSession(s.id);
+  if (!(await ask({ title: 'Delete this card?', body: 'Its photos are removed from this device.', ok: 'Delete', danger: true }))) return;
+  await booth.removeSession(s.id);
   if (state.session?.id === s.id) clearShots();
 }
 
-/** Every card in a project, rendered at full size, in one ZIP. */
-async function downloadAll(project = P()) {
-  const sessions = await projects.sessions(project.id);
-  if (!sessions.length) return toast('No cards in this project yet.');
+async function clearRoll() {
+  const n = (await booth.sessions()).length;
+  if (!(await ask({ title: 'Clear the film roll?', body: `All ${n} card${n === 1 ? '' : 's'} and their photos are removed from this device. Download them first if you want to keep them.`, ok: 'Clear roll', danger: true }))) return;
+  await booth.clearRoll();
+  clearShots();
+  toast('Film roll cleared.');
+}
+
+/** Every card on the roll, rendered at full size in the current style, in one ZIP. */
+async function downloadAll() {
+  const sessions = await booth.sessions();
+  if (!sessions.length) return toast('No cards yet.');
   toast(`Preparing ${sessions.length} card${sessions.length > 1 ? 's' : ''}…`, 60000);
   await loadFonts();
-  const s = project.style;
-  const frameImage = s.frame ? await loadFrame(s.frame) : null;
   const files = [];
   for (const [n, sess] of sessions.entries()) {
     const shots = await Promise.all(sess.shots.map((b, i) => decodeBlob(`${sess.id}:${i}`, b)));
-    const card = renderCard(shots, {
-      ...s,
-      look: getLook(s.look),
-      caption: project.text.caption,
-      stampText: project.text.stampText,
-      stampValues: parseStampValues(project.text.stampValues),
-      frameImage,
-      stamp: formatStamp(new Date(sess.takenAt)),
-      dpi: DOWNLOAD_DPI,
-      placeholder: false,
-    });
+    const when = new Date(sess.takenAt);
+    const card = renderCard(shots, cardOptions({ stamp: formatStamp(when), date: when, dpi: DOWNLOAD_DPI, placeholder: false }));
     const jpg = await canvasToJpeg(card, { dpi: DOWNLOAD_DPI, quality: 0.93 });
     releaseCanvas(card);
-    files.push({ name: `${slug(project.name)}-${String(sessions.length - n).padStart(3, '0')}.jpg`, data: new Uint8Array(await jpg.arrayBuffer()), date: new Date(sess.takenAt) });
+    files.push({ name: `selfie-studio-${String(sessions.length - n).padStart(3, '0')}.jpg`, data: new Uint8Array(await jpg.arrayBuffer()), date: when });
   }
   const zip = buildZip(files.reverse());
-  await saveFile(new File([zip], `${slug(project.name)}-cards.zip`, { type: 'application/zip' }));
+  await saveFile(new File([zip], `selfie-studio-cards-${fileStamp(new Date())}.zip`, { type: 'application/zip' }));
   toast(`Downloaded ${files.length} card${files.length > 1 ? 's' : ''}.`);
 }
 
 // ---------------------------------------------------------------------------
-// Projects: tabs, library, new project, backup
-
-function renderTabs() {
-  const nav = $('projectTabs');
-  nav.innerHTML = '';
-  const open = projects.openTabs();
-  for (const p of open) {
-    const active = p.id === P().id;
-    const tab = el(
-      'div',
-      { class: 'ptab', 'aria-current': active ? 'page' : null },
-      el('button', {
-        type: 'button',
-        class: 'ptab-name',
-        text: p.name,
-        title: active ? `${p.name} · double-click to rename` : p.name,
-        onclick: () => projects.switchTo(p.id),
-        ondblclick: () => renameProject(p),
-      }),
-      open.length > 1 ? el('button', { type: 'button', class: 'ptab-close', 'aria-label': `Close ${p.name}`, title: 'Close tab (the project stays saved)', onclick: () => projects.closeTab(p.id) }, icon('close')) : null,
-    );
-    nav.append(tab);
-  }
-  nav.append(el('button', { type: 'button', class: 'ptab-add', 'aria-label': 'New project', title: 'New project', text: '+', onclick: openNewProject }));
-  nav.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-}
-
-async function renameProject(p) {
-  const name = await ask({ title: 'Rename project', input: p.name, ok: 'rename' });
-  if (name) await projects.rename(p.id, name);
-}
-
-let libraryUrls = [];
-async function renderLibrary() {
-  const grid = $('projectGrid');
-  const all = await projects.listAll();
-  libraryUrls.forEach((u) => URL.revokeObjectURL(u));
-  libraryUrls = [];
-  grid.innerHTML = '';
-  const openIds = new Set(projects.openTabs().map((p) => p.id));
-  for (const p of all) {
-    const url = p.cover ? URL.createObjectURL(p.cover) : null;
-    if (url) libraryUrls.push(url);
-    const tpl = getTemplate(p.template);
-    const cover = el('span', { class: 'project-cover' });
-    if (url) cover.append(el('img', { src: url, alt: '' }));
-    else if (tpl) {
-      const img = el('img', { alt: '' });
-      templatePreview(tpl, img);
-      cover.append(img);
-    } else cover.append(el('span', { class: 'project-empty', text: 'no cards yet' }));
-    const actions = el(
-      'div',
-      { class: 'project-actions' },
-      el('button', { type: 'button', class: 'btn btn-small', text: openIds.has(p.id) ? (p.id === P().id ? 'current' : 'switch') : 'open', disabled: p.id === P().id, onclick: () => openProject(p.id) }),
-      el('button', { type: 'button', class: 'mini', title: 'Rename', text: 'rename', onclick: () => renameProject(p) }),
-      el('button', { type: 'button', class: 'mini', title: 'Duplicate', text: 'duplicate', onclick: async () => { await projects.duplicate(p.id); toast('Project duplicated.'); } }),
-      el('button', { type: 'button', class: 'mini', title: 'Download every card as a ZIP', text: 'cards ZIP', onclick: () => downloadAll(p.id === P().id ? P() : { ...p, text: { caption: '', stampText: '', stampValues: '', ...p.text } }) }),
-      el('button', { type: 'button', class: 'mini', title: 'Back up this project to a file', text: 'back up', onclick: () => backupProject(p.id) }),
-      el('button', { type: 'button', class: 'mini danger', title: 'Delete', text: 'delete', onclick: () => deleteProject(p) }),
-    );
-    grid.append(
-      el(
-        'article',
-        { class: `project-card${p.id === P().id ? ' current' : ''}` },
-        cover,
-        el('div', { class: 'project-info' }, el('h3', { text: p.name }), el('p', { class: 'muted', text: `${p.count || 0} card${p.count === 1 ? '' : 's'} · ${p.zine ? 'zine · ' : ''}edited ${timeAgo(p.updatedAt)}` })),
-        actions,
-      ),
-    );
-  }
-}
-
-async function openLibrary() {
-  await projects.flush();
-  await renderLibrary();
-  openDialog($('library'));
-}
-
-async function openProject(id) {
-  await projects.switchTo(id);
-  closeDialog($('library'));
-}
-
-async function deleteProject(p) {
-  if (!(await ask({ title: `Delete “${p.name}”?`, body: `Its ${p.count || 0} card${p.count === 1 ? '' : 's'} and zine are removed from this browser. Back it up first if you want to keep a copy.`, ok: 'delete project', danger: true }))) return;
-  await projects.remove(p.id);
-  toast('Project deleted.');
-}
-
-async function backupProject(id) {
-  toast('Packing the project…', 30000);
-  const { project, files } = await projects.exportProject(id);
-  const zip = buildZip(files);
-  await saveFile(new File([zip], `${slug(project.name)}.selfiestudio.zip`, { type: 'application/zip' }));
-  toast('Backup saved. Restore it from “Your projects” on any device.');
-}
-
-async function restoreBackup(file) {
-  try {
-    const files = readZip(new Uint8Array(await file.arrayBuffer()));
-    const p = await projects.importProject(files);
-    toast(`Restored “${p.name}”.`);
-    await openProject(p.id);
-  } catch (err) {
-    toast(`Couldn't restore that file: ${err.message}`);
-  }
-}
-
-let newTemplate = null;
-function openNewProject() {
-  newTemplate = null;
-  $('newProjectName').value = '';
-  const renderGrid = () =>
-    buildTemplateGrid($('newTemplateGrid'), $('newTemplateGroups'), 'newTemplateGroup', (id) => {
-      newTemplate = newTemplate === id ? null : id;
-      if (!$('newProjectName').value.trim() && newTemplate) $('newProjectName').placeholder = getTemplate(id).name;
-      for (const c of $('newTemplateGrid').children) c.setAttribute('aria-selected', String(c.dataset.template === newTemplate));
-    }, () => newTemplate);
-  renderGrid();
-  openDialog($('newProject'));
-  setTimeout(() => $('newProjectName').focus(), 30);
-}
-
-async function createProjectFromDialog(e) {
-  e.preventDefault();
-  const name = $('newProjectName').value.trim() || (newTemplate ? getTemplate(newTemplate).name : 'Untitled project');
-  closeDialog($('newProject'));
-  closeDialog($('library'));
-  await projects.create({ name, template: newTemplate || 'photo-booth-1960' });
-  showView('studio');
-  toast(`Created “${name}”.`);
-}
-
-// ---------------------------------------------------------------------------
-// Switching project / reacting to style changes
-
-async function onProjectSwitch() {
-  state.shots = [];
-  state.session = null;
-  state.takenAt = null;
-  state.out = null;
-  await syncAll();
-  // Reopen the newest card so returning to a project feels continuous.
-  const sessions = await projects.sessions();
-  if (sessions[0]) await openSession(sessions[0]);
-  else renderRoll();
-  if (state.workspace === 'zine') showZine();
-}
-
-async function syncAll() {
-  renderTabs();
-  syncTemplateSelection();
-  syncStylePanel();
-  syncTextFields();
-  syncLooks();
-  syncStickers();
-  setViewfinderShape();
-  buildLookPicker();
-  buildDots();
-  syncStampGuide();
-  await syncFrame();
-  refreshCard();
-}
+// Reacting to style changes
 
 let lastFormat = null;
-let lastFrame;
+let lastBackdrop = null;
 function onStyle() {
   const s = S();
+  let framesBuilt = false;
   if (s.format !== lastFormat) {
     lastFormat = s.format;
     setViewfinderShape();
     buildLookPicker();
+    buildFramePicker();
+    framesBuilt = true;
     buildDots();
   }
+  if (s.backdrop !== lastBackdrop) {
+    lastBackdrop = s.backdrop;
+    if (!framesBuilt) buildFramePicker();
+  }
   syncTemplateSelection();
-  syncStylePanel();
+  syncLayoutPanel();
   syncLooks();
+  syncFrames();
   syncStickers();
   syncStampGuide();
   buildCaptionIdeas();
-  if (s.frame !== lastFrame) {
-    lastFrame = s.frame;
-    syncFrame();
-  } else refreshCard();
+  refreshCard();
 }
 
 // ---------------------------------------------------------------------------
-// Support links (quiet footer)
+// Home page: rendered sample cards
+
+function buildHome() {
+  const hero = $('heroCards');
+  const picks = [
+    ['wedding-ink', 'left'],
+    ['milestone', 'center'],
+    ['ed-retrolux', 'right'],
+  ];
+  for (const [id, pos] of picks) {
+    const t = getTemplate(id);
+    const img = el('img', { alt: '', class: `hero-card hero-${pos}`, dataset: { kind: cardKind(getFormat(t.style.format)) } });
+    hero.append(img);
+    templatePreview(t, img, 900);
+  }
+  const row = $('homeTemplates');
+  const show = ['wedding-gold', 'photo-booth-1960', 'ed-portrait', 'birthday-bash', 'contact', 'nineties', 'gala', 'spring', 'ed-hdr', 'post-office', 'new-year', 'festive'];
+  for (const id of show) {
+    const t = getTemplate(id);
+    if (!t) continue;
+    const F = getFormat(t.style.format);
+    const img = el('img', { alt: '' });
+    row.append(
+      el(
+        'a',
+        {
+          class: 'showcase-item is-loading',
+          href: '#studio',
+          dataset: { kind: cardKind(F) },
+          onclick: (e) => {
+            e.preventDefault();
+            booth.applyTemplate(id);
+            showView('studio');
+          },
+        },
+        el('span', { class: 'showcase-thumb' }, img),
+        el('span', { class: 'showcase-name', text: t.name }),
+        el('span', { class: 'showcase-meta', text: TEMPLATE_GROUPS.find((g) => g.id === t.group)?.label || '' }),
+      ),
+    );
+    templatePreview(t, img, 420);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Support links
 
 function buildSupport() {
   $('supportMessage').textContent = SUPPORT.message;
@@ -1404,20 +1591,16 @@ window.addEventListener('error', (e) => toast(`Something went wrong: ${e.message
 window.addEventListener('unhandledrejection', (e) => toast(`Something went wrong: ${e.reason?.message || e.reason || 'unknown error'}`));
 
 // ---------------------------------------------------------------------------
-// Views: overview ↔ booth ↔ zine. The camera only runs in the booth.
+// Views: home ↔ studio. The camera only runs in the studio.
 
 function showView(next, { push = true } = {}) {
-  const view = next === 'home' ? 'home' : 'studio';
+  const view = next === 'studio' ? 'studio' : 'home';
   state.view = view;
-  state.workspace = next === 'zine' ? 'zine' : 'studio';
   document.documentElement.dataset.view = view;
-  document.documentElement.dataset.workspace = state.workspace;
-  const hash = view === 'home' ? '' : `#${state.workspace}`;
+  const hash = view === 'home' ? '' : '#studio';
   if (push && location.hash !== hash) history.pushState(null, '', hash || location.pathname);
-  for (const w of document.querySelectorAll('[data-workspace]')) w.hidden = w.dataset.workspace !== state.workspace;
-  for (const b of document.querySelectorAll('.view-switch [data-go]')) b.setAttribute('aria-selected', String(b.dataset.go === state.workspace));
   window.scrollTo(0, 0);
-  if (view === 'studio' && state.workspace === 'studio') {
+  if (view === 'studio') {
     previewSized = false;
     if (!state.stream) startCamera();
     refreshCard();
@@ -1425,16 +1608,14 @@ function showView(next, { push = true } = {}) {
     stopCamera();
     $('shutter').disabled = true;
   }
-  if (view === 'studio' && state.workspace === 'zine') showZine();
   updateEyeline();
 }
 
-const routeFromHash = () => (location.hash === '#zine' ? 'zine' : location.hash === '#studio' ? 'studio' : 'home');
+const routeFromHash = () => (location.hash === '#studio' ? 'studio' : 'home');
 
 function setupPanelTabs() {
   const tabs = document.querySelectorAll('.panel-tabs [data-tab]');
   const select = (name) => {
-    if (![...tabs].some((t) => t.dataset.tab === name)) name = 'templates';
     device.tab = name;
     saveDevice();
     for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === name));
@@ -1450,35 +1631,33 @@ function setupPanelTabs() {
 
 async function init() {
   buildSupport();
-  const shelf = $('homeStickers');
-  if (shelf) for (const id of ['bff', 'heart', 'star']) shelf.append(stickerIcon(id, Math.round(110 * Math.min(3, window.devicePixelRatio || 1))));
-
-  await projects.init();
   lastFormat = S().format;
-  lastFrame = S().frame;
+  lastBackdrop = S().backdrop;
 
-  buildTemplatesPanel();
+  buildTemplateGroups();
+  buildTemplateGrid();
   buildFormatPicker();
   buildFramePicker();
   buildStickerShelves();
   setupPanelTabs();
-  await syncAll();
+  setupStickerDragging();
+  syncLayoutPanel();
+  syncTextFields();
+  setViewfinderShape();
+  state.lookGroup = getLook(S().look).group;
+  buildLookPicker();
+  buildDots();
+  syncStampGuide();
+  refreshCard();
   renderRoll();
-  const first = (await projects.sessions())[0];
-  if (first) openSession(first);
+  buildHome();
 
-  projects.on('switch', onProjectSwitch);
-  projects.on('style', onStyle);
-  projects.on('text', () => {
+  booth.on('style', onStyle);
+  booth.on('text', () => {
     syncStampGuide();
     refreshCard();
   });
-  projects.on('tabs', renderTabs);
-  projects.on('sessions', renderRoll);
-  projects.on('library', () => $('library').open && renderLibrary());
-  projects.on('error', (err) => toast(`Couldn't save: ${err.message}`));
-
-  initZine({ projects, toast, loadFonts, getLook, renderCard, parseStampValues, formatStamp, loadFrame });
+  booth.on('sessions', renderRoll);
 
   // Navigation
   for (const a of document.querySelectorAll('[data-go]')) {
@@ -1501,13 +1680,25 @@ async function init() {
     });
   }
 
-  // Style panel
-  for (const id of ['caption', 'stampText', 'stampValues']) $(id).addEventListener('input', () => projects.updateText({ [id]: $(id).value }));
-  $('tilt').onchange = () => projects.updateStyle({ tilt: $('tilt').checked });
-  $('postage').onchange = () => projects.updateStyle({ postage: $('postage').checked });
-  for (const b of document.querySelectorAll('#stampOptions [data-shape]')) b.onclick = () => projects.updateStyle({ stampShape: b.dataset.shape });
-  $('stickerSurprise').onclick = () => projects.updateStyle({ stickers: STICKERS.map((s) => s.id).sort(() => Math.random() - 0.5).slice(0, 3 + Math.floor(Math.random() * 3)) });
-  $('stickerClear').onclick = () => projects.updateStyle({ stickers: [] });
+  // Templates
+  $('templateSearch').addEventListener('input', () => {
+    state.templateQuery = $('templateSearch').value;
+    if (state.templateQuery && state.templateGroup !== 'all') {
+      state.templateGroup = 'all';
+      buildTemplateGroups();
+    }
+    buildTemplateGrid();
+  });
+
+  // Layout panel
+  for (const id of ['caption', 'stampText', 'stampValues']) $(id).addEventListener('input', () => booth.updateText({ [id]: $(id).value }));
+  $('tilt').onchange = () => booth.updateStyle({ tilt: $('tilt').checked });
+  $('postage').onchange = () => booth.updateStyle({ postage: $('postage').checked });
+  for (const b of document.querySelectorAll('#stampOptions [data-shape]')) b.onclick = () => booth.updateStyle({ stampShape: b.dataset.shape });
+  $('stickerClear').onclick = () => {
+    selectSticker(-1);
+    booth.updateStyle({ stickers: [] });
+  };
 
   // Setup panel (per device)
   const bindDevice = (id, key, after) => {
@@ -1525,6 +1716,10 @@ async function init() {
   bindDevice('copies', 'copies');
   bindDevice('countdownSecs', 'countdown', buildDots);
   bindDevice('eyelineMode', 'eyeline', updateEyeline);
+  bindDevice('btWidth', 'btWidth', () => {
+    const bt = bluetoothPrinter();
+    if (bt) bt.width = device.btWidth;
+  });
   $('cameraSelect').onchange = () => {
     device.cameraId = $('cameraSelect').value || null;
     // Pro cameras face the guests, so mirroring is usually unwanted.
@@ -1548,7 +1743,7 @@ async function init() {
   };
   $('stripPreview').addEventListener('click', retakeAt);
   document.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && !e.repeat && state.view === 'studio' && state.workspace === 'studio' && !document.querySelector('dialog[open]') && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName)) {
+    if (e.code === 'Space' && !e.repeat && state.view === 'studio' && !document.querySelector('dialog[open]') && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement?.tagName)) {
       e.preventDefault();
       runSession();
     }
@@ -1561,18 +1756,8 @@ async function init() {
     closeDialog($('result'));
     runSession();
   };
-  $('rollZip').onclick = () => downloadAll();
-
-  // Projects
-  $('openLibrary').onclick = openLibrary;
-  $('libraryNew').onclick = openNewProject;
-  $('newProjectForm').onsubmit = createProjectFromDialog;
-  $('importProject').onclick = () => $('importProjectInput').click();
-  $('importProjectInput').onchange = () => {
-    const f = $('importProjectInput').files[0];
-    $('importProjectInput').value = '';
-    if (f) restoreBackup(f);
-  };
+  $('rollZip').onclick = downloadAll;
+  $('rollClear').onclick = clearRoll;
 
   // Printer
   $('printerChip').onclick = openPrinterDialog;
@@ -1583,35 +1768,36 @@ async function init() {
   $('closePrinter').onclick = () => closeDialog($('printerDialog'));
   $('testPrint').onclick = runTestPrint;
   $('checkPrinterBtn').onclick = checkTypedPrinter;
+  $('btConnect').onclick = connectBt;
   for (const b of document.querySelectorAll('[data-copy]')) {
     b.onclick = async () => {
       const text = $(b.dataset.copy).textContent;
       try {
         await navigator.clipboard.writeText(text);
-        b.textContent = 'copied ✓';
+        b.textContent = 'Copied ✓';
       } catch {
         getSelection().selectAllChildren($(b.dataset.copy));
-        b.textContent = 'press ⌘C';
+        b.textContent = 'Press ⌘C';
       }
-      setTimeout(() => (b.textContent = 'copy'), 2000);
+      setTimeout(() => (b.textContent = 'Copy'), 2000);
     };
   }
 
   // Phones and tablets stop the camera when the app is backgrounded; bring it back.
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') projects.flush();
-    if (document.visibilityState !== 'visible' || state.busy || state.view !== 'studio' || state.workspace !== 'studio') return;
+    if (document.visibilityState !== 'visible' || state.busy || state.view !== 'studio') return;
     const track = state.stream?.getVideoTracks()[0];
     if (!track || track.readyState === 'ended') startCamera();
     else state.video.play().catch(() => {});
   });
-  window.addEventListener('pagehide', () => projects.flush());
 
   refreshPrinter();
   setInterval(() => !state.busy && refreshPrinter(), 15000);
   document.fonts?.ready.then(refreshCard);
   showView(routeFromHash(), { push: false });
   requestAnimationFrame(renderLoop);
+  const first = (await booth.sessions())[0];
+  if (first) openSession(first);
 }
 
 init().catch((err) => toast(`Selfie Studio couldn't start: ${err.message}`));

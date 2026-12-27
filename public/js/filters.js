@@ -6,6 +6,7 @@ export const GROUPS = [
   { id: 'colour', label: 'Colour' },
   { id: 'bw', label: 'Black & White' },
   { id: 'white', label: 'White' },
+  { id: 'snapseed', label: 'Snapseed-style' },
 ];
 
 const DEFAULTS = {
@@ -24,6 +25,14 @@ const DEFAULTS = {
   vignette: 0, // + darkens edges, - whitens edges
   spotlight: 0, // brightens centre
   grain: 0,
+  shadows: 0, // -1 deepens … +1 opens up shadows
+  highlights: 0, // -1 recovers … +1 brightens highlights
+  vibrance: 0, // saturates muted colours more than vivid ones
+  structure: 0, // local contrast / clarity (0…1)
+  tonal: 0, // mid-tone local contrast (0…1)
+  smooth: 0, // soft skin (0…1)
+  edgeBlur: 0, // lens blur toward the edges (0…1)
+  dust: 0, // film dust and scratches (0…1)
 };
 
 export const LOOKS = [
@@ -83,6 +92,30 @@ export const LOOKS = [
   { id: 'cloud', group: 'white', name: 'Cloud Nine', saturation: 0.8, exposure: 0.6, highKey: 0.5, glow: 0.5, vignette: -0.4 },
   { id: 'paperwhite', group: 'white', name: 'Paper White', mono: true, exposure: 0.65, highKey: 0.7, contrast: 1.2, grain: 0.05, vignette: -0.5 },
   { id: 'milk', group: 'white', name: 'Milk Glass', saturation: 0.55, warmth: 0.1, exposure: 0.45, highKey: 0.45, glow: 0.7, fade: 0.12, vignette: -0.5 },
+
+  // ── Snapseed-style: inspired by the classic mobile editing presets ──
+  { id: 'ss-portrait', group: 'snapseed', name: 'Portrait', exposure: 0.12, warmth: 0.15, smooth: 0.45, glow: 0.15, vibrance: 0.1, contrast: 1.02, highlights: -0.25 },
+  { id: 'ss-smooth', group: 'snapseed', name: 'Smooth', exposure: 0.08, contrast: 0.96, smooth: 0.65, glow: 0.1 },
+  { id: 'ss-pop', group: 'snapseed', name: 'Pop', vibrance: 0.5, contrast: 1.12, structure: 0.25 },
+  { id: 'ss-accentuate', group: 'snapseed', name: 'Accentuate', contrast: 1.1, structure: 0.35, vibrance: 0.2, shadows: 0.3 },
+  { id: 'ss-fadedglow', group: 'snapseed', name: 'Faded Glow', fade: 0.12, glow: 0.45, warmth: 0.2, contrast: 0.92, saturation: 0.9 },
+  { id: 'ss-morning', group: 'snapseed', name: 'Morning', exposure: 0.2, warmth: -0.25, tint: -0.05, contrast: 0.94, fade: 0.06, glow: 0.2 },
+  { id: 'ss-bright', group: 'snapseed', name: 'Bright', exposure: 0.3, shadows: 0.45, vibrance: 0.25, contrast: 1.02 },
+  { id: 'ss-fineart', group: 'snapseed', name: 'Fine Art', saturation: 0.55, warmth: 0.1, contrast: 0.9, fade: 0.1, structure: 0.2, vignette: 0.25 },
+  { id: 'ss-push', group: 'snapseed', name: 'Push', contrast: 1.3, saturation: 1.25, structure: 0.3, vignette: 0.45 },
+  { id: 'ss-structure', group: 'snapseed', name: 'Structure', structure: 0.75, contrast: 1.05, vibrance: 0.1 },
+  { id: 'ss-silhouette', group: 'snapseed', name: 'Silhouette', contrast: 1.55, gamma: 1.3, saturation: 1.2, shadows: -0.7, vignette: 0.3 },
+  { id: 'ss-drama', group: 'snapseed', name: 'Drama', structure: 0.9, saturation: 0.7, contrast: 1.2, exposure: -0.1, highlights: -0.45, vignette: 0.5 },
+  { id: 'ss-hdr', group: 'snapseed', name: 'HDR Scape', structure: 0.8, tonal: 0.3, vibrance: 0.4, shadows: 0.55, highlights: -0.55, contrast: 1.05 },
+  { id: 'ss-glamour', group: 'snapseed', name: 'Glamour Glow', glow: 0.65, warmth: 0.25, exposure: 0.1, smooth: 0.25, saturation: 0.9 },
+  { id: 'ss-tonal', group: 'snapseed', name: 'Tonal Contrast', tonal: 0.85, contrast: 1.05, saturation: 0.95 },
+  { id: 'ss-retrolux', group: 'snapseed', name: 'Retrolux', warmth: 0.35, tint: 0.12, fade: 0.12, contrast: 1.1, saturation: 0.85, leak: { color: [255, 120, 70], x: 0.85, y: 0.15, alpha: 0.4 }, dust: 0.5, vignette: 0.4, grain: 0.06 },
+  { id: 'ss-grainy', group: 'snapseed', name: 'Grainy Film', grain: 0.17, fade: 0.08, saturation: 0.7, contrast: 1.08 },
+  { id: 'ss-vintage', group: 'snapseed', name: 'Vintage', warmth: 0.4, tint: 0.05, fade: 0.15, saturation: 0.75, vignette: 0.5, grain: 0.05 },
+  { id: 'ss-grunge', group: 'snapseed', name: 'Grunge', structure: 0.6, saturation: 0.6, warmth: 0.2, tint: 0.1, grain: 0.12, vignette: 0.6, dust: 0.3, contrast: 1.15 },
+  { id: 'ss-lensblur', group: 'snapseed', name: 'Lens Blur', edgeBlur: 0.85, vignette: 0.2, vibrance: 0.1 },
+  { id: 'ss-noir', group: 'snapseed', name: 'Noir Wash', mono: true, contrast: 1.35, structure: 0.4, glow: 0.2, vignette: 0.6, grain: 0.08, exposure: 0.05 },
+  { id: 'ss-bwcontrast', group: 'snapseed', name: 'B&W Contrast', mono: true, structure: 0.5, contrast: 1.3 },
 ].map((l) => ({ ...DEFAULTS, ...l }));
 
 export function getLook(id) {
@@ -109,6 +142,8 @@ export function buildTables(look) {
     let p = v ** look.gamma;
     p = (p - 0.5) * look.contrast + 0.5;
     p = clamp01(p);
+    if (look.shadows) p = clamp01(p + look.shadows * 0.6 * p * (1 - p) ** 2);
+    if (look.highlights) p = clamp01(p + look.highlights * 0.6 * p * p * (1 - p));
     if (look.highKey > 0) p = 1 - (1 - p) ** hk;
     p = look.fade + p * (1 - look.fade);
     for (let c = 0; c < 3; c++) {
@@ -125,11 +160,18 @@ export function processPixels(data, look, tables = buildTables(look)) {
   const { pre, post } = tables;
   const [pr, pg, pb] = pre;
   const [qr, qg, qb] = post;
-  const sat = look.mono ? 0 : look.saturation;
+  const sat0 = look.mono ? 0 : look.saturation;
+  const vib = look.mono ? 0 : look.vibrance || 0;
   for (let i = 0; i < data.length; i += 4) {
     let r = pr[data[i]];
     let g = pg[data[i + 1]];
     let b = pb[data[i + 2]];
+    let sat = sat0;
+    if (vib) {
+      const mx = r > g ? (r > b ? r : b) : g > b ? g : b;
+      const mn = r < g ? (r < b ? r : b) : g < b ? g : b;
+      sat *= 1 + vib * (1 - (mx - mn) / 255);
+    }
     if (sat !== 1) {
       const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       r = l + (r - l) * sat;
@@ -209,17 +251,90 @@ function blurred(src, w, h) {
   return scratch;
 }
 
+let full = null;
+/** A blurred copy of `src` at full size, with a blur radius of about w * `fraction`. */
+function blurredFull(src, w, h, fraction) {
+  const k = Math.max(2, Math.round(w * fraction));
+  const sw = Math.max(4, Math.round(w / k));
+  const sh = Math.max(4, Math.round(h / k));
+  const small = makeCanvas(sw, sh);
+  const sctx = small.getContext('2d');
+  sctx.imageSmoothingQuality = 'high';
+  sctx.drawImage(src, 0, 0, w, h, 0, 0, sw, sh);
+  if (!full || full.width !== w || full.height !== h) full = makeCanvas(w, h);
+  const fctx = full.getContext('2d', { willReadFrequently: true });
+  fctx.imageSmoothingEnabled = true;
+  fctx.imageSmoothingQuality = 'high';
+  fctx.clearRect(0, 0, w, h);
+  fctx.drawImage(small, 0, 0, w, h);
+  small.width = small.height = 0;
+  return full;
+}
+
+/**
+ * Local-contrast passes on RGBA data, given a blurred copy of the same pixels.
+ * structure: everything; tonal: weighted toward the mid-tones; smooth: blends
+ * toward the blur where the image is already smooth (keeps edges crisp).
+ */
+export function localContrast(data, blur, { structure = 0, tonal = 0, smooth = 0 }) {
+  for (let i = 0; i < data.length; i += 4) {
+    const l = (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255;
+    const mid = 4 * l * (1 - l);
+    let k = structure * 1.6 + tonal * 2.2 * mid;
+    if (smooth) {
+      const d = Math.abs(data[i] - blur[i]) + Math.abs(data[i + 1] - blur[i + 1]) + Math.abs(data[i + 2] - blur[i + 2]);
+      const flat = d < 60 ? 1 - d / 60 : 0;
+      k -= smooth * 0.85 * flat;
+    }
+    if (!k) continue;
+    for (let c = 0; c < 3; c++) {
+      const v = data[i + c] + (data[i + c] - blur[i + c]) * k;
+      data[i + c] = v < 0 ? 0 : v > 255 ? 255 : v;
+    }
+  }
+  return data;
+}
+
+function drawDust(ctx, w, h, amount, seed) {
+  const rnd = mulberry32(seed * 31 + 5);
+  const unit = Math.min(w, h);
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  ctx.fillStyle = 'rgba(255,250,235,0.55)';
+  ctx.strokeStyle = 'rgba(255,250,235,0.35)';
+  for (let i = 0; i < Math.round(40 * amount); i++) {
+    ctx.beginPath();
+    ctx.arc(rnd() * w, rnd() * h, unit * (0.001 + rnd() * 0.004), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.lineWidth = Math.max(1, unit * 0.0015);
+  for (let i = 0; i < Math.round(5 * amount); i++) {
+    const x = rnd() * w;
+    ctx.beginPath();
+    ctx.moveTo(x, rnd() * h * 0.3);
+    ctx.lineTo(x + (rnd() - 0.5) * unit * 0.05, h * (0.6 + rnd() * 0.4));
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /**
  * Apply a look to whatever is currently drawn on `ctx` inside (0,0,w,h).
  * `seed` keeps grain stable for the same photo.
  */
 export function applyLook(ctx, w, h, look, { seed = 1 } = {}) {
+  const canvas = ctx.canvas;
   const img = ctx.getImageData(0, 0, w, h);
   processPixels(img.data, look, tablesFor(look));
+  if (look.structure || look.tonal || look.smooth) {
+    ctx.putImageData(img, 0, 0);
+    const radius = look.smooth && !look.structure && !look.tonal ? 1 / 140 : 1 / 45;
+    const blur = blurredFull(canvas, w, h, radius).getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    localContrast(img.data, blur, look);
+  }
   addGrain(img.data, look.grain * 0.35, seed);
   ctx.putImageData(img, 0, 0);
 
-  const canvas = ctx.canvas;
   ctx.save();
   if (look.glow > 0) {
     const soft = blurred(canvas, w, h);
@@ -248,6 +363,21 @@ export function applyLook(ctx, w, h, look, { seed = 1 } = {}) {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   }
+  if (look.edgeBlur > 0) {
+    // Lens blur: a soft copy that fades in toward the edges, keeping faces sharp.
+    const soft = blurredFull(canvas, w, h, 1 / 60);
+    const sctx = soft.getContext('2d');
+    const g = sctx.createRadialGradient(w / 2, h * 0.45, Math.min(w, h) * 0.22, w / 2, h * 0.45, Math.hypot(w, h) * 0.55);
+    g.addColorStop(0, 'rgba(0,0,0,0)');
+    g.addColorStop(1, `rgba(0,0,0,${Math.min(1, look.edgeBlur)})`);
+    sctx.globalCompositeOperation = 'destination-in';
+    sctx.fillStyle = g;
+    sctx.fillRect(0, 0, w, h);
+    sctx.globalCompositeOperation = 'source-over';
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(soft, 0, 0);
+  }
+  if (look.dust > 0) drawDust(ctx, w, h, look.dust, seed);
   if (look.vignette) {
     const dark = look.vignette > 0;
     const a = Math.abs(look.vignette);

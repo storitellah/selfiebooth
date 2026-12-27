@@ -29,7 +29,7 @@ function reply(res, status, printerAttrs = [], jobAttrs = []) {
   res.end(encodeRequest({ operation: status, requestId: 1, groups }));
 }
 
-export function startSelphy({ state = 3, reasons = 'none', host = '127.0.0.1', port = 0, path = '/ipp/print' } = {}) {
+export function startSelphy({ state = 3, reasons = 'none', host = '127.0.0.1', port = 0, path = '/ipp/print', formats = CP1300.formats, urfSupported = ['V1.4', 'CP1', 'W8', 'SRGB24', 'RS300', 'DM1'] } = {}) {
   const jobs = [];
   const rejected = [];
   const server = http.createServer((req, res) => {
@@ -52,7 +52,8 @@ export function startSelphy({ state = 3, reasons = 'none', host = '127.0.0.1', p
           ['printer-state', TAG.enum, state],
           ['printer-state-reasons', TAG.keyword, reasons],
           ['printer-is-accepting-jobs', TAG.boolean, true],
-          ['document-format-supported', TAG.mimeMediaType, CP1300.formats],
+          ['document-format-supported', TAG.mimeMediaType, formats],
+          ['urf-supported', TAG.keyword, urfSupported],
           ['media-supported', TAG.keyword, CP1300.media],
           ['media-ready', TAG.keyword, ['jpn_hagaki_100x148mm']],
         ]);
@@ -62,14 +63,16 @@ export function startSelphy({ state = 3, reasons = 'none', host = '127.0.0.1', p
         rejected.push({ code, why, attrs: a });
         reply(res, code, [], [['status-message', TAG.text, why]]);
       };
-      if (!CP1300.formats.includes(a['document-format'])) return fail(0x040a, `document-format ${a['document-format']} not supported`);
+      if (!formats.includes(a['document-format'])) return fail(0x040a, `document-format ${a['document-format']} not supported`);
       if (a.media != null && !CP1300.media.includes(a.media)) return fail(0x040b, `media ${a.media} not supported`);
       const size = a['media-col']?.['media-size'];
       if (size) {
         const ok = Object.values(CP1300.sizes).some(([x, y]) => Math.abs(x - size['x-dimension']) <= 100 && Math.abs(y - size['y-dimension']) <= 100);
         if (!ok) return fail(0x040b, `media-size ${size['x-dimension']}x${size['y-dimension']} not supported`);
       }
-      if (!msg.data || msg.data[0] !== 0xff || msg.data[1] !== 0xd8) return fail(0x0400, 'document is not a JPEG');
+      const magic = { 'image/jpeg': 'ffd8', 'application/octet-stream': 'ffd8', 'application/pdf': '25504446', 'image/urf': '554e4952', 'image/pwg-raster': '52615332' }[a['document-format']];
+      const head = msg.data ? Buffer.from(msg.data.subarray(0, magic.length / 2)).toString('hex') : '';
+      if (head !== magic) return fail(0x0400, `document is not ${a['document-format']}`);
       jobs.push({ attrs: a, data: msg.data });
       reply(res, 0x0001, [], [['job-id', TAG.integer, jobs.length], ['job-state', TAG.enum, 3]]);
     });

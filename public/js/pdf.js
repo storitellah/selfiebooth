@@ -1,5 +1,5 @@
-// A tiny PDF writer: one full-page JPEG per page. Enough for print-ready zine
-// sheets and page-by-page zines, with no library to download.
+// A tiny PDF writer: one full-page JPEG per page. Used to send prints to
+// printers that take PDF but not JPEG, with no library to download.
 
 const enc = new TextEncoder();
 
@@ -25,7 +25,7 @@ export function jpegSize(bytes) {
  * pages: [{ jpeg: Uint8Array, width, height }] with width/height in points
  * (1/72 in). Each JPEG fills its page. Returns the PDF as a Uint8Array.
  */
-export function buildPdf(pages, { title = 'Selfie Studio zine' } = {}) {
+export function buildPdf(pages, { title = 'Selfie Studio print' } = {}) {
   const chunks = [];
   const offsets = [];
   let size = 0;

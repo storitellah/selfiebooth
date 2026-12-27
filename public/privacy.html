@@ -3,30 +3,31 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#f6f3ec" />
+    <meta name="theme-color" content="#f5f4f1" />
     <title>Privacy policy · Selfie Studio by Storitellah</title>
     <meta name="description" content="How Selfie Studio by Storitellah handles your camera, photos and data. Your photos stay on your device." />
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Shantell+Sans:wght@400;500;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="css/styles.css" />
   </head>
   <body>
-    <svg class="defs" aria-hidden="true" focusable="false">
-      <filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="4" /><feDisplacementMap in="SourceGraphic" scale="3.2" /></filter>
+        <svg class="defs" aria-hidden="true" focusable="false">
+      <symbol id="logo" viewBox="0 0 32 32"><rect x="1" y="1" width="30" height="30" rx="8" fill="currentColor" /><circle cx="16" cy="17" r="7.2" fill="none" stroke="#fff" stroke-width="2.4" /><circle cx="16" cy="17" r="2.6" fill="#fff" /><rect x="7" y="7" width="5" height="3" rx="1.2" fill="#fff" /><circle cx="24" cy="9" r="1.6" fill="var(--accent, #e5533c)" /></symbol>
       <symbol id="i-instagram" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2" /><circle cx="17.3" cy="6.7" r="1.3" fill="currentColor" /></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m0 0l6-6m-6 6l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></symbol>
     </svg>
     <main class="page">
       <header class="page-head">
-        <a class="back-home" href="./" aria-label="Back to Selfie Studio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H7m0 0l5-5m-5 5l5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg></a>
-        <a class="brand" href="./"><span class="brand-name">Selfie Studio</span><span class="brand-by">by storitellah</span></a>
-        <a class="ig-btn" href="https://instagram.com/storitellah" target="_blank" rel="noopener" aria-label="Storitellah on Instagram"><svg><use href="#i-instagram" /></svg></a>
+        <a class="icon-btn" href="./" aria-label="Back to Selfie Studio"><svg><use href="#i-back" /></svg></a>
+        <a class="logo" href="./"><svg class="logo-mark"><use href="#logo" /></svg><span class="logo-name">Selfie Studio</span><span class="logo-by">by Storitellah</span></a>
+        <a class="icon-btn" href="https://instagram.com/storitellah" target="_blank" rel="noopener" aria-label="Storitellah on Instagram"><svg><use href="#i-instagram" /></svg></a>
       </header>
 
-      <article class="page-card sketch">
+      <article class="page-card">
         <h1>Privacy policy</h1>
-        <p class="updated">Last updated: 9 November 2026</p>
+        <p class="updated">Last updated: 27 December 2026</p>
         <p><b>The short version:</b> your photos stay on your device. Selfie Studio has no accounts, no ads and no tracking, and Storitellah never receives or stores your pictures.</p>
 
         <h2>Who we are</h2>
@@ -39,7 +40,7 @@
         <ul>
           <li>Photos, filters, stickers and strips are created in your browser, on your device.</li>
           <li>We don't upload your photos to Storitellah or to any cloud service, and we can't see them.</li>
-          <li>Your projects (photos, film roll, style and zine) are saved in your browser's own storage (IndexedDB) on this device, so they're still there next time. Only this browser can read them. Delete a card or a project at any time, or clear your browser's site data to remove everything.</li>
+          <li>Your film roll (the photos and cards you make) is saved in your browser's own storage (IndexedDB) on this device, so it's still there next time. Only this browser can read it. Delete a card, clear the whole roll, or clear your browser's site data to remove everything.</li>
           <li>Photos only leave your device when you choose to <b>share</b>, <b>save</b> or <b>print</b> them (see below).</li>
         </ul>
 
@@ -47,11 +48,11 @@
         <ul>
           <li><b>Share</b> hands the photo to your device's share sheet (for example WhatsApp, AirDrop or Messages). What happens next is up to you and those apps, under their own privacy policies.</li>
           <li><b>Save</b> downloads the image to your device.</li>
-          <li><b>Print</b>: if Selfie Studio is running on a computer on your own Wi-Fi network, the 4×6 print is sent from your browser to that computer and then to your printer over Wi-Fi, Bluetooth or USB. It stays on your local network. Otherwise, printing uses your device's own print or share sheet.</li>
+          <li><b>Print</b>: if Selfie Studio is running on a computer on your own Wi-Fi network, the 4×6 print is sent from your browser to that computer and then to your printer over Wi-Fi, Bluetooth or USB. It stays on your local network. If you connect a <b>Bluetooth printer</b> from the website, the print goes straight from your browser to that printer. Otherwise, printing uses your device's own print dialog or share sheet.</li>
         </ul>
 
         <h2>What is stored on your device</h2>
-        <p>Selfie Studio stores two things in your browser on this device: your projects (see “Your photos” above) and a few device settings, such as your camera, countdown and print settings. Nothing is sent to us. Project backups are files you download yourself, and you decide where they go. You can clear everything at any time by clearing your browser's site data.</p>
+        <p>Selfie Studio stores two things in your browser on this device: your film roll (see “Your photos” above) and your settings: the booth's style (template, look, frame, stickers, caption) and device settings such as your camera, countdown and print settings. Nothing is sent to us. Downloads are files you save yourself, and you decide where they go. You can clear everything at any time by clearing your browser's site data.</p>
 
         <h2>Information we don't collect</h2>
         <p>We don't ask for your name, email or phone number. We don't use cookies for tracking, analytics, advertising or social media pixels.</p>
@@ -59,7 +60,7 @@
         <h2>Services that help run the site</h2>
         <ul>
           <li><b>Hosting:</b> the website is served by Cloudflare. Like any web host, Cloudflare processes basic technical information (such as your IP address and browser type) to deliver the page and protect it from abuse. See the <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare privacy policy</a>.</li>
-          <li><b>Fonts:</b> the handwritten fonts load from Google Fonts, which receives your IP address when it delivers them. See the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>.</li>
+          <li><b>Fonts:</b> the fonts load from Google Fonts, which receives your IP address when it delivers them. See the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>.</li>
           <li><b>Support links:</b> Patreon, Ko-fi, M-Pesa and Instagram are only contacted if you choose to follow those links. Their own privacy policies apply.</li>
         </ul>
 
@@ -70,7 +71,7 @@
         <p>If this policy changes, we'll update this page and the date at the top.</p>
       </article>
 
-      <footer class="home-foot page-foot">
+      <footer class="site-footer page-foot">
         <nav class="foot-links"><a href="./">Selfie Studio</a><a href="faq.html">FAQ</a><a href="https://instagram.com/storitellah" target="_blank" rel="noopener">Instagram</a></nav>
       </footer>
     </main>

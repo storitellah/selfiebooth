@@ -968,3 +968,67 @@ export function stickerIcon(id, px = 72) {
   ctx.drawImage(img, (px - img.width) / 2, (px - img.height) / 2);
   return c;
 }
+
+// ---------------------------------------------------------------------------
+// Draggable placements. A placement is { id, x, y, s, r }: the sticker's
+// centre as a fraction of the photo (0…1), its size as a fraction of the
+// photo's shorter side, and its rotation in radians. The same placements are
+// used on every photo of the card.
+
+export const MAX_STICKERS = 12;
+
+/** Good starting spots for a list of sticker ids (around the edges, away from faces). */
+export function autoPlacements(ids, aspect = 4 / 3) {
+  const W = 1000;
+  const H = Math.round(W / aspect);
+  const unit = Math.min(W, H);
+  const out = [];
+  for (let start = 0; start < ids.length; start += MAX_PER_PHOTO) {
+    const chunk = ids.slice(start, start + MAX_PER_PHOTO);
+    for (const p of placeStickers(chunk, { x: 0, y: 0, w: W, h: H }, 0)) {
+      out.push({ id: p.id, x: p.x / W, y: p.y / H, s: p.size / unit, r: p.rot });
+    }
+  }
+  return out.slice(0, MAX_STICKERS);
+}
+
+/** Accept old-style id lists or placements; always return placements. */
+export function normalizeStickers(list = [], aspect) {
+  const ids = list.filter((s) => typeof s === 'string' && getSticker(s));
+  const placed = list.filter((s) => s && typeof s === 'object' && getSticker(s.id));
+  const num = (v, d) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : d);
+  return [...placed, ...autoPlacements(ids, aspect)].slice(0, MAX_STICKERS).map((p) => ({
+    id: p.id,
+    x: Math.min(1, Math.max(0, num(p.x, 0.5))),
+    y: Math.min(1, Math.max(0, num(p.y, 0.5))),
+    s: Math.min(0.9, Math.max(0.06, num(p.s, 0.25))),
+    r: num(p.r, 0),
+  }));
+}
+
+/** Placements → drawable stickers inside `area` (pixels). */
+export function layoutStickers(placements, area) {
+  const unit = Math.min(area.w, area.h);
+  return placements
+    .filter((p) => getSticker(p.id))
+    .map((p) => ({ id: p.id, x: area.x + p.x * area.w, y: area.y + p.y * area.h, size: p.s * unit, rot: p.r }));
+}
+
+/** Index of the topmost sticker under (px, py), or -1. */
+export function hitSticker(placements, area, px, py) {
+  const drawn = layoutStickers(placements, area);
+  for (let i = drawn.length - 1; i >= 0; i--) {
+    const d = drawn[i];
+    if (Math.hypot(px - d.x, py - d.y) < d.size * 0.58) return i;
+  }
+  return -1;
+}
+
+/** Where a newly added sticker should go: the first free auto spot. */
+export function nextPlacement(placements, id, aspect = 4 / 3) {
+  const all = autoPlacements([...placements.map((p) => p.id), id], aspect);
+  const spot = all[all.length - 1] || { x: 0.5, y: 0.5, s: 0.25, r: 0 };
+  const taken = (q) => placements.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < 0.08);
+  if (taken(spot)) return { id, x: 0.2 + Math.random() * 0.6, y: 0.2 + Math.random() * 0.6, s: spot.s, r: (Math.random() - 0.5) * 0.5 };
+  return { ...spot, id };
+}

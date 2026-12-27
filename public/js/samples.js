@@ -1,114 +1,92 @@
-// Little illustrated stand-in photos, used to preview templates before
-// anyone has taken a picture. Drawn with canvas so nothing is downloaded.
+// Stand-in photos for previewing templates and looks before anyone has taken
+// a picture: softly lit studio portraits (seamless backdrop, key light, soft
+// shaded figures). Drawn with canvas so nothing is downloaded.
 
 import { createCanvas } from './layout.js';
 
 const SCENES = [
-  { bg: ['#ffd6a5', '#ff9f9f'], people: [{ skin: '#8d5a3b', hair: '#1d1410', top: '#3ec7ff', x: 0.5, s: 1, hairStyle: 'puff' }] },
-  { bg: ['#bde0fe', '#a2d2ff'], people: [{ skin: '#f1c7a5', hair: '#6b3e1e', top: '#ff6fae', x: 0.36, s: 0.9, hairStyle: 'long' }, { skin: '#5c3a22', hair: '#120c08', top: '#ffc928', x: 0.66, s: 0.95, hairStyle: 'short' }] },
-  { bg: ['#caffbf', '#9bf6ff'], people: [{ skin: '#c68b59', hair: '#2b1a10', top: '#8f6bff', x: 0.5, s: 1.05, hairStyle: 'bun' }] },
-  { bg: ['#ffc6ff', '#ffadad'], people: [{ skin: '#6f4428', hair: '#0f0a07', top: '#3ecf6e', x: 0.3, s: 0.85, hairStyle: 'puff' }, { skin: '#e8b98f', hair: '#c9822b', top: '#ff8a1e', x: 0.52, s: 0.8, hairStyle: 'long' }, { skin: '#a86b43', hair: '#24160d', top: '#3ec7ff', x: 0.74, s: 0.86, hairStyle: 'short' }] },
-  { bg: ['#fdffb6', '#ffd6a5'], people: [{ skin: '#f3d2b3', hair: '#3a2416', top: '#e0283c', x: 0.5, s: 1, hairStyle: 'short' }] },
-  { bg: ['#d0f4de', '#a9def9'], people: [{ skin: '#7a4a2c', hair: '#140d09', top: '#ffffff', x: 0.4, s: 0.95, hairStyle: 'bun' }, { skin: '#d9a273', hair: '#4a2c17', top: '#1c2a44', x: 0.64, s: 1, hairStyle: 'short' }] },
+  { bg: ['#d9cfc4', '#8c7f73'], people: [{ skin: '#8a5a3c', hair: '#1b1411', top: '#2f3b4c', x: 0.5, s: 1, hair2: 'curl' }] },
+  { bg: ['#c9d3d8', '#6d7d87'], people: [{ skin: '#e2b896', hair: '#5a3a22', top: '#b9a48a', x: 0.36, s: 0.92, hair2: 'long' }, { skin: '#5e3c26', hair: '#141010', top: '#1f2124', x: 0.66, s: 0.98, hair2: 'short' }] },
+  { bg: ['#e4d6c2', '#a48d71'], people: [{ skin: '#c58c62', hair: '#2a1c14', top: '#f1ece4', x: 0.5, s: 1.04, hair2: 'bun' }] },
+  { bg: ['#cfc8d6', '#77708a'], people: [{ skin: '#6b4329', hair: '#120d0a', top: '#7d2f36', x: 0.3, s: 0.86, hair2: 'curl' }, { skin: '#e9c3a0', hair: '#a8743a', top: '#e6dfd4', x: 0.52, s: 0.82, hair2: 'long' }, { skin: '#a46d48', hair: '#24170f', top: '#2b3a2f', x: 0.74, s: 0.88, hair2: 'short' }] },
+  { bg: ['#dcd9d2', '#8f8b83'], people: [{ skin: '#f0d0b4', hair: '#3a2618', top: '#151617', x: 0.5, s: 1, hair2: 'short' }] },
+  { bg: ['#d1d9cf', '#73806f'], people: [{ skin: '#7b4b2d', hair: '#120d09', top: '#d8cdbd', x: 0.4, s: 0.96, hair2: 'bun' }, { skin: '#d8a274', hair: '#4b2d18', top: '#26324a', x: 0.64, s: 1, hair2: 'short' }] },
 ];
 
 function person(ctx, W, H, p, pose) {
   const s = (H / 100) * p.s;
-  const cx = W * p.x + Math.sin(pose * 1.7 + p.x * 9) * s * 4;
-  const headY = H * 0.46 + Math.cos(pose * 2.3 + p.x * 5) * s * 3;
-  const tilt = Math.sin(pose * 1.3 + p.x * 7) * 0.12;
-  // shoulders
-  ctx.fillStyle = p.top;
-  ctx.beginPath();
-  ctx.ellipse(cx, H + s * 8, s * 34, s * 40, 0, Math.PI, 0);
-  ctx.fill();
-  ctx.fillStyle = p.skin;
-  ctx.fillRect(cx - s * 6, headY + s * 14, s * 12, s * 16);
+  const cx = W * p.x + Math.sin(pose * 1.7 + p.x * 9) * s * 3;
+  const headY = H * 0.45 + Math.cos(pose * 2.3 + p.x * 5) * s * 2.5;
+  const tilt = Math.sin(pose * 1.3 + p.x * 7) * 0.1;
   ctx.save();
+  // soft shadow on the backdrop
+  const sh = ctx.createRadialGradient(cx + s * 8, H, s * 10, cx + s * 8, H, s * 52);
+  sh.addColorStop(0, 'rgba(0,0,0,0.18)');
+  sh.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = sh;
+  ctx.fillRect(cx - s * 60, H - s * 60, s * 130, s * 60);
+  // shoulders
+  ctx.beginPath();
+  ctx.moveTo(cx - s * 36, H + 2);
+  ctx.bezierCurveTo(cx - s * 34, headY + s * 34, cx - s * 16, headY + s * 26, cx, headY + s * 26);
+  ctx.bezierCurveTo(cx + s * 16, headY + s * 26, cx + s * 34, headY + s * 34, cx + s * 36, H + 2);
+  ctx.closePath();
+  ctx.fillStyle = p.top;
+  ctx.fill();
+  const lg = ctx.createLinearGradient(cx - s * 36, 0, cx + s * 36, 0);
+  lg.addColorStop(0, 'rgba(255,255,255,0.16)');
+  lg.addColorStop(1, 'rgba(0,0,0,0.28)');
+  ctx.fillStyle = lg;
+  ctx.fill();
+  // neck
+  ctx.fillStyle = p.skin;
+  ctx.fillRect(cx - s * 6.5, headY + s * 12, s * 13, s * 16);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(cx - s * 6.5, headY + s * 12, s * 13, s * 6);
   ctx.translate(cx, headY);
   ctx.rotate(tilt);
   // hair behind
   ctx.fillStyle = p.hair;
-  if (p.hairStyle === 'long') {
-    ctx.beginPath();
-    ctx.ellipse(0, s * 6, s * 22, s * 28, 0, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (p.hairStyle === 'puff') {
-    ctx.beginPath();
-    ctx.arc(0, -s * 6, s * 27, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (p.hairStyle === 'bun') {
-    ctx.beginPath();
-    ctx.arc(0, -s * 26, s * 10, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  // face
-  ctx.fillStyle = p.skin;
   ctx.beginPath();
-  ctx.ellipse(0, 0, s * 17, s * 20, 0, 0, Math.PI * 2);
+  if (p.hair2 === 'long') ctx.ellipse(0, s * 8, s * 21, s * 30, 0, 0, Math.PI * 2);
+  else if (p.hair2 === 'curl') ctx.arc(0, -s * 4, s * 25, 0, Math.PI * 2);
+  else if (p.hair2 === 'bun') ctx.arc(0, -s * 25, s * 9, 0, Math.PI * 2);
+  ctx.fill();
+  // face, lit from the upper left
+  ctx.beginPath();
+  ctx.ellipse(0, 0, s * 15.5, s * 19.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = p.skin;
+  ctx.fill();
+  const fg = ctx.createRadialGradient(-s * 6, -s * 7, s * 2, 0, 0, s * 22);
+  fg.addColorStop(0, 'rgba(255,240,225,0.25)');
+  fg.addColorStop(1, 'rgba(0,0,0,0.32)');
+  ctx.fillStyle = fg;
   ctx.fill();
   // hair on top
   ctx.fillStyle = p.hair;
   ctx.beginPath();
-  ctx.ellipse(0, -s * 12, s * 18, s * 11, 0, Math.PI, 0);
+  ctx.ellipse(0, -s * 11, s * 16.5, s * 10.5, 0, Math.PI, 0);
   ctx.fill();
-  if (p.hairStyle !== 'short') {
+  if (p.hair2 === 'long' || p.hair2 === 'curl') {
     ctx.beginPath();
-    ctx.ellipse(-s * 12, -s * 6, s * 7, s * 10, 0.3, 0, Math.PI * 2);
+    ctx.ellipse(-s * 13, -s * 3, s * 6, s * 12, 0.2, 0, Math.PI * 2);
+    ctx.ellipse(s * 13, -s * 3, s * 6, s * 12, -0.2, 0, Math.PI * 2);
     ctx.fill();
   }
-  // eyes + smile + cheeks
-  const happy = (pose + p.x * 10) % 3;
-  ctx.fillStyle = '#1d1410';
-  ctx.strokeStyle = '#1d1410';
-  ctx.lineWidth = s * 1.6;
-  ctx.lineCap = 'round';
-  if (happy > 2) {
-    for (const ex of [-6, 6]) {
-      ctx.beginPath();
-      ctx.arc(ex * s, s * 1, s * 3, Math.PI * 1.1, Math.PI * 1.9);
-      ctx.stroke();
-    }
-  } else {
-    ctx.beginPath();
-    ctx.arc(-6 * s, 0, s * 1.8, 0, Math.PI * 2);
-    ctx.arc(6 * s, 0, s * 1.8, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  ctx.beginPath();
-  if (happy > 1) {
-    ctx.fillStyle = '#7a2230';
-    ctx.ellipse(0, s * 9, s * 6, s * 4.5, 0, 0, Math.PI);
-    ctx.fill();
-  } else {
-    ctx.arc(0, s * 6, s * 6, 0.15 * Math.PI, 0.85 * Math.PI);
-    ctx.stroke();
-  }
-  ctx.fillStyle = 'rgba(255,110,130,0.35)';
-  ctx.beginPath();
-  ctx.arc(-11 * s, s * 7, s * 3.5, 0, Math.PI * 2);
-  ctx.arc(11 * s, s * 7, s * 3.5, 0, Math.PI * 2);
-  ctx.fill();
   ctx.restore();
 }
 
-/** One stand-in photo: scene `i`, pose `pose` (changes expressions a little). */
+/** One stand-in photo: scene `i`, pose `pose` (shifts the people a little). */
 export function samplePhoto(i = 0, pose = 0, W = 480, H = 360) {
   const scene = SCENES[i % SCENES.length];
   const c = createCanvas(W, H);
   const ctx = c.getContext('2d');
-  const g = ctx.createLinearGradient(0, 0, W, H);
+  // Seamless paper backdrop with a key light behind the subject.
+  const g = ctx.createRadialGradient(W * 0.42, H * 0.38, H * 0.05, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.62);
   g.addColorStop(0, scene.bg[0]);
   g.addColorStop(1, scene.bg[1]);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, W, H);
-  // soft light spots
-  ctx.fillStyle = 'rgba(255,255,255,0.35)';
-  for (let k = 0; k < 5; k++) {
-    ctx.beginPath();
-    ctx.arc(((k * 97 + i * 31) % 100) / 100 * W, ((k * 53 + i * 17) % 60) / 100 * H, H * (0.04 + (k % 3) * 0.03), 0, Math.PI * 2);
-    ctx.fill();
-  }
   for (const p of scene.people) person(ctx, W, H, p, pose);
   return c;
 }

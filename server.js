@@ -125,14 +125,15 @@ async function handleApi(req, res, url) {
       return sendJson(res, 200, { printers: await printer.discover({ force: url.searchParams.has('refresh') }) });
 
     case 'POST /api/print': {
-      const type = req.headers['content-type'] || '';
-      if (!type.startsWith('image/jpeg')) return sendJson(res, 415, { ok: false, message: 'Send the 4x6 sheet as image/jpeg' });
-      const jpeg = await readBody(req);
-      if (jpeg[0] !== 0xff || jpeg[1] !== 0xd8) return sendJson(res, 400, { ok: false, message: 'Not a JPEG' });
+      const type = (req.headers['content-type'] || '').split(';')[0].trim();
+      const MAGIC = { 'image/jpeg': [0xff, 0xd8], 'image/pwg-raster': [0x52, 0x61, 0x53, 0x32], 'image/urf': [0x55, 0x4e, 0x49, 0x52] };
+      if (!MAGIC[type]) return sendJson(res, 415, { ok: false, message: 'Send the sheet as image/jpeg (or image/pwg-raster / image/urf)' });
+      const doc = await readBody(req);
+      if (!MAGIC[type].every((b, i) => doc[i] === b)) return sendJson(res, 400, { ok: false, message: `Not a valid ${type} file` });
       const copies = Math.min(10, Math.max(1, Number(url.searchParams.get('copies')) || 1));
       const jobName = url.searchParams.has('test') ? 'Selfie Studio test print' : undefined;
-      const result = await printer.print(jpeg, { copies, jobName });
-      return sendJson(res, result.ok ? 200 : 502, result);
+      const result = await printer.print(doc, { copies, jobName, type });
+      return sendJson(res, result.ok ? 200 : result.needsRaster ? 409 : 502, result);
     }
 
     default:

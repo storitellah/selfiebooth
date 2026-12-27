@@ -1,4 +1,4 @@
-// Small shared helpers for the studio and zine screens.
+// Small shared helpers for the studio.
 
 import { openDialog, closeDialog, isMobile, canShareFiles } from './device.js';
 

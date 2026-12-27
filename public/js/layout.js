@@ -7,7 +7,7 @@
 
 import { applyLook } from './filters.js';
 import { releaseCanvas } from './device.js';
-import { placeStickers, drawStickers } from './stickers.js';
+import { layoutStickers, drawStickers, normalizeStickers } from './stickers.js';
 import { drawFrame } from './frames.js';
 
 export const STRIP_IN = { w: 2, h: 6 };
@@ -21,11 +21,14 @@ export const PRINT_DPI = 300;
  * are in inches. Margins, gaps and the footer are in inches too.
  */
 export const FORMATS = {
+  duo: { id: 'duo', name: 'Duo strip', note: '2 poses · 2×6', shots: 2, size: { w: 2, h: 6 }, perSheet: 2, cols: 1, rows: 2, margin: 0.12, gap: 0.1, footer: 0.85 },
   classic: { id: 'classic', name: 'Classic strip', note: '4 poses · 2×6', shots: 4, size: { w: 2, h: 6 }, perSheet: 2, cols: 1, rows: 4, margin: 0.11, gap: 0.08, footer: 0.55 },
   trio: { id: 'trio', name: 'Trio strip', note: '3 poses · 2×6', shots: 3, size: { w: 2, h: 6 }, perSheet: 2, cols: 1, rows: 3, margin: 0.11, gap: 0.09, footer: 0.6 },
   grid: { id: 'grid', name: 'Grid card', note: '4 poses · 4×6', shots: 4, size: { w: 4, h: 6 }, perSheet: 1, cols: 2, rows: 2, margin: 0.18, gap: 0.12, footer: 0.85 },
   six: { id: 'six', name: 'Six-pack', note: '6 poses · 4×6', shots: 6, size: { w: 4, h: 6 }, perSheet: 1, cols: 2, rows: 3, margin: 0.16, gap: 0.1, footer: 0.7 },
   portrait: { id: 'portrait', name: 'Portrait card', note: '1 pose · 4×6', shots: 1, size: { w: 4, h: 6 }, perSheet: 1, cols: 1, rows: 1, margin: 0.22, gap: 0, footer: 1.05 },
+  square: { id: 'square', name: 'Square print', note: '1 pose · 4×6', shots: 1, size: { w: 4, h: 6 }, perSheet: 1, cols: 1, rows: 1, margin: 0.3, gap: 0, footer: 2.3 },
+  wide: { id: 'wide', name: 'Wide grid', note: '4 poses · 6×4', shots: 4, size: { w: 6, h: 4 }, perSheet: 1, cols: 2, rows: 2, margin: 0.16, gap: 0.1, footer: 0.6 },
   film: { id: 'film', name: 'Film strip', note: '3 poses · 6×4', shots: 3, size: { w: 6, h: 4 }, perSheet: 1, cols: 3, rows: 1, margin: 0.16, gap: 0.1, footer: 0.55, sprockets: 0.34 },
 };
 export const FORMAT_LIST = Object.values(FORMATS);
@@ -194,11 +197,13 @@ export const FONTS = {
 
 /** Caption typefaces a template can pick: [font-family, weight/style]. */
 export const CAPTION_FONTS = {
-  serif: { label: 'Serif', family: FONTS.caption, weight: 'italic 600' },
-  hand: { label: 'Handwritten', family: '"Caveat", "Bradley Hand", cursive', weight: '700', scale: 1.25 },
-  sans: { label: 'Rounded', family: '"Shantell Sans", "Comic Neue", sans-serif', weight: '700', scale: 0.9 },
-  mono: { label: 'Typewriter', family: FONTS.stamp, weight: '500', scale: 0.8 },
+  serif: { label: 'Serif italic', family: FONTS.caption, weight: 'italic 600' },
+  sans: { label: 'Sans', family: '"Inter", "Helvetica Neue", Arial, sans-serif', weight: '700', scale: 0.88 },
+  modern: { label: 'Modern caps', family: '"Inter", "Helvetica Neue", Arial, sans-serif', weight: '500', scale: 0.62, upper: true, tracking: 0.28 },
   display: { label: 'Display', family: '"Fraunces", Georgia, serif', weight: '800', scale: 1, upper: true },
+  script: { label: 'Script', family: '"Great Vibes", "Snell Roundhand", cursive', weight: '400', scale: 1.35 },
+  hand: { label: 'Handwritten', family: '"Caveat", "Bradley Hand", cursive', weight: '700', scale: 1.25 },
+  mono: { label: 'Typewriter', family: FONTS.stamp, weight: '500', scale: 0.8 },
 };
 
 // Snapshot-style tilt for each of the four frames, in degrees.
@@ -415,7 +420,7 @@ function drawSprockets(ctx, L, bd) {
  * Render a card (strip, grid, postcard or film strip).
  * shots: array of CanvasImageSource (raw captured frames), may contain nulls
  * opts: { format, look, backdrop, caption, captionFont, stamp, dpi, tilt,
- *         postage, stampShape, stampText, stampValues, stickers, frameImage, placeholder }
+ *         postage, stampShape, stampText, stampValues, stickers, frame, date, placeholder }
  *   caption is printed only when non-empty; stamp is the date/time line;
  *   postage turns each photo into a perforated vintage postage stamp, shaped
  *   by stampShape ('portrait' | 'square') with optional stampText and
@@ -423,8 +428,9 @@ function drawSprockets(ctx, L, bd) {
  */
 export function renderCard(
   shots,
-  { format = 'classic', look, backdrop = 'black', caption = '', captionFont = 'serif', stamp = '', dpi = DOWNLOAD_DPI, tilt = false, postage = false, stampShape = 'portrait', stampText = '', stampValues = [], stickers = [], frameImage = null, placeholder = true } = {},
+  { format = 'classic', look, backdrop = 'black', caption = '', captionFont = 'serif', stamp = '', dpi = DOWNLOAD_DPI, tilt = false, postage = false, stampShape = 'portrait', stampText = '', stampValues = [], stickers = [], frame: frameStyle = null, date = null, placeholder = true } = {},
 ) {
+  const placements = normalizeStickers(stickers);
   const L = cardLayout(format, dpi);
   const bd = getBackdrop(backdrop);
   const canvas = createCanvas(L.W, L.H);
@@ -457,8 +463,8 @@ export function renderCard(
       const c = coverCrop(sw, sh, r.w / r.h);
       fctx.drawImage(shot, c.sx, c.sy, c.sw, c.sh, 0, 0, r.w, r.h);
       if (look) applyLook(fctx, r.w, r.h, look, { seed: 101 + i });
-      if (frameImage) drawFrame(fctx, frameImage, stickerArea(r.w, r.h));
-      if (stickers.length) drawStickers(fctx, placeStickers(stickers, stickerArea(r.w, r.h), i));
+      if (frameStyle) drawFrame(fctx, frameStyle, stickerArea(r.w, r.h), { paper: bd.paper, ink: bd.ink, date: date || new Date(), seed: i });
+      if (placements.length) drawStickers(fctx, layoutStickers(placements, stickerArea(r.w, r.h)));
       img = frame;
     } else if (!placeholder) {
       return;
@@ -543,8 +549,10 @@ export function renderCard(
   const base = Math.min(f.h, L.W * 0.32);
   if (text) {
     ctx.fillStyle = bd.ink;
-    fitFont(ctx, text, maxW, Math.round(base * 0.3 * (cf.scale || 1)), cf.family, cf.weight);
+    const size = fitFont(ctx, text, maxW * (cf.tracking ? 0.8 : 1), Math.round(base * 0.3 * (cf.scale || 1)), cf.family, cf.weight);
+    if (cf.tracking && 'letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(size * cf.tracking)}px`;
     ctx.fillText(text, cx, f.y + f.h * 0.4);
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
   if (stamp) {
     ctx.fillStyle = text ? bd.subInk : bd.ink;

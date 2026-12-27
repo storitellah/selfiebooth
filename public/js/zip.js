@@ -1,5 +1,5 @@
 // A small ZIP writer and reader (stored, no compression: photos are already
-// compressed). Used to download every strip at once and to back up projects.
+// compressed). Used to download every strip at once.
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
