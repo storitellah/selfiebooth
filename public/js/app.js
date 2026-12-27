@@ -30,18 +30,19 @@ import { buildZip } from './zip.js';
 import { isMobile, releaseCanvas, canShareFiles, MAX_CAPTURE_EDGE } from './device.js';
 import { $, el, icon, toast, ask, saveFile, shareFile, stamp as fileStamp, decodeBlob, openDialog, closeDialog } from './ui.js';
 import * as booth from './booth.js';
+import { watchBooth } from './sketch.js';
 
 // ---------------------------------------------------------------------------
 // Per-device settings (camera, printer, countdown). The style lives in booth.js.
 
 const DEVICE_KEY = 'selfiestudio-device';
-const device = { autoPrint: true, copies: 1, mirror: true, cameraId: null, eyeline: 'auto', countdown: 3, tab: 'templates', btWidth: 384 };
+const device = { autoPrint: true, copies: 1, mirror: true, cameraId: null, eyeline: 'auto', countdown: 3, tab: 'templates', btWidth: 384, cameraOk: false };
 try {
   Object.assign(device, JSON.parse(localStorage.getItem(DEVICE_KEY) || '{}'));
 } catch {
   /* storage unavailable */
 }
-if (!['templates', 'layout', 'look', 'frame', 'stickers', 'setup'].includes(device.tab)) device.tab = 'templates';
+if (!['templates', 'layout', 'look', 'frame', 'stickers', 'setup', 'card'].includes(device.tab)) device.tab = 'templates';
 const saveDevice = () => {
   try {
     localStorage.setItem(DEVICE_KEY, JSON.stringify(device));
@@ -65,7 +66,7 @@ const state = {
   lookGroup: 'colour',
   templateGroup: 'all',
   templateQuery: '',
-  view: 'home',
+  view: 'studio', // the booth is the whole page
   selected: -1, // index of the sticker being edited on the preview
 };
 // iOS Safari only delivers frames from a muted, inline video that is part of
@@ -104,6 +105,10 @@ async function startCamera() {
     previewSized = false;
     msg.hidden = true;
     $('shutter').disabled = false;
+    if (!device.cameraOk) {
+      device.cameraOk = true;
+      saveDevice();
+    }
     await refreshCameraList();
     updateThumbs();
   } catch (err) {
@@ -116,8 +121,29 @@ async function startCamera() {
         : err.name === 'NotReadableError'
           ? 'Another app is using this camera. Close it, then try again.'
           : 'Connect or enable a camera and try again, or use photos from this device.';
+    $('retryCamera').textContent = 'Try again';
     $('retryCamera').hidden = false;
   }
+}
+
+/** Start right away if the camera was allowed before; otherwise wait for a tap,
+ *  so the permission prompt doesn't greet first-time visitors. */
+async function maybeStartCamera() {
+  let granted = device.cameraOk;
+  try {
+    const p = await navigator.permissions.query({ name: 'camera' });
+    if (p.state === 'granted') granted = true;
+    if (p.state === 'denied') granted = true; // startCamera explains how to unblock it
+  } catch {
+    /* Safari and Firefox may not know the camera permission */
+  }
+  if (granted || !navigator.mediaDevices?.getUserMedia) return startCamera();
+  const msg = $('cameraMsg');
+  msg.querySelector('.camera-msg-title').textContent = 'Start the camera';
+  msg.querySelector('.camera-msg-body').textContent = 'The picture stays in this browser. Nothing is uploaded.';
+  $('retryCamera').textContent = 'Start the camera';
+  $('retryCamera').hidden = false;
+  msg.hidden = false;
 }
 
 function stopCamera() {
@@ -170,7 +196,7 @@ function sizePreview() {
 
 function setViewfinderShape() {
   const a = slotAspect();
-  $('vfWrap').style.setProperty('--aspect', String(a));
+  $('booth').style.setProperty('--aspect', String(a));
   preview.style.aspectRatio = String(a);
   $('viewfinder').style.aspectRatio = String(a);
   previewSized = false;
@@ -1111,9 +1137,12 @@ function templateMatches(t) {
 
 function buildTemplateGroups() {
   const groups = $('templateGroups');
+  const select = $('templateGroupSelect');
   groups.innerHTML = '';
+  select.innerHTML = '';
   for (const g of TEMPLATE_GROUPS) {
     const n = g.id === 'all' ? TEMPLATES.length : TEMPLATES.filter((t) => t.group === g.id).length;
+    select.append(new Option(`${g.id === 'all' ? 'All templates' : g.label} (${n})`, g.id, false, state.templateGroup === g.id));
     groups.append(
       el(
         'button',
@@ -1290,9 +1319,9 @@ function buildFramePicker() {
     if (id) drawFrame(g, id, { x: 0, y: 0, w, h }, { paper: bd.paper, ink: bd.ink, date: new Date(2026, 5, 6) });
     return el('button', { type: 'button', class: 'frame-btn', role: 'radio', title: name, 'aria-checked': String((S().frame || null) === (id || null)), dataset: { frame: id || '' }, onclick: () => booth.updateStyle({ frame: id || null }) }, c, el('span', { text: name }));
   };
-  wrap.append(el('div', { class: 'frame-grid' }, make(null, 'None')));
+  wrap.append(el('div', { class: 'rail-group' }, el('h3', { class: 'field-label', text: 'Plain' }), el('div', { class: 'frame-grid' }, make(null, 'None'))));
   for (const g of FRAME_GROUPS) {
-    wrap.append(el('h3', { class: 'field-label', text: g.label }), el('div', { class: 'frame-grid' }, ...FRAMES.filter((f) => f.group === g.id).map((f) => make(f.id, f.name))));
+    wrap.append(el('div', { class: 'rail-group' }, el('h3', { class: 'field-label', text: g.label }), el('div', { class: 'frame-grid' }, ...FRAMES.filter((f) => f.group === g.id).map((f) => make(f.id, f.name)))));
   }
 }
 
@@ -1382,7 +1411,7 @@ function buildStickerShelves() {
       b.append(stickerIcon(s.id, px));
       grid.append(b);
     }
-    wrap.append(el('h3', { class: 'field-label', text: g.label }), grid);
+    wrap.append(el('div', { class: 'rail-group' }, el('h3', { class: 'field-label', text: g.label }), grid));
   }
   syncStickers();
 }
@@ -1393,7 +1422,6 @@ function addSticker(id) {
   list.push(nextPlacement(list, id, slotAspect()));
   selectSticker(list.length - 1);
   stickersChanged({ persist: true });
-  if (window.matchMedia('(max-width: 900px)').matches) $('viewfinder').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
 function syncStickers() {
@@ -1515,51 +1543,6 @@ function onStyle() {
 }
 
 // ---------------------------------------------------------------------------
-// Home page: rendered sample cards
-
-function buildHome() {
-  const hero = $('heroCards');
-  const picks = [
-    ['wedding-ink', 'left'],
-    ['milestone', 'center'],
-    ['ed-retrolux', 'right'],
-  ];
-  for (const [id, pos] of picks) {
-    const t = getTemplate(id);
-    const img = el('img', { alt: '', class: `hero-card hero-${pos}`, dataset: { kind: cardKind(getFormat(t.style.format)) } });
-    hero.append(img);
-    templatePreview(t, img, 900);
-  }
-  const row = $('homeTemplates');
-  const show = ['wedding-gold', 'photo-booth-1960', 'ed-portrait', 'birthday-bash', 'contact', 'nineties', 'gala', 'spring', 'ed-hdr', 'post-office', 'new-year', 'festive'];
-  for (const id of show) {
-    const t = getTemplate(id);
-    if (!t) continue;
-    const F = getFormat(t.style.format);
-    const img = el('img', { alt: '' });
-    row.append(
-      el(
-        'a',
-        {
-          class: 'showcase-item is-loading',
-          href: '#studio',
-          dataset: { kind: cardKind(F) },
-          onclick: (e) => {
-            e.preventDefault();
-            booth.applyTemplate(id);
-            showView('studio');
-          },
-        },
-        el('span', { class: 'showcase-thumb' }, img),
-        el('span', { class: 'showcase-name', text: t.name }),
-        el('span', { class: 'showcase-meta', text: TEMPLATE_GROUPS.find((g) => g.id === t.group)?.label || '' }),
-      ),
-    );
-    templatePreview(t, img, 420);
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Support links
 
 function buildSupport() {
@@ -1591,39 +1574,67 @@ window.addEventListener('error', (e) => toast(`Something went wrong: ${e.message
 window.addEventListener('unhandledrejection', (e) => toast(`Something went wrong: ${e.reason?.message || e.reason || 'unknown error'}`));
 
 // ---------------------------------------------------------------------------
-// Views: home ↔ studio. The camera only runs in the studio.
+// Dock tabs, and the FAQ / privacy / support dialogs (opened from #faq etc.)
 
-function showView(next, { push = true } = {}) {
-  const view = next === 'studio' ? 'studio' : 'home';
-  state.view = view;
-  document.documentElement.dataset.view = view;
-  const hash = view === 'home' ? '' : '#studio';
-  if (push && location.hash !== hash) history.pushState(null, '', hash || location.pathname);
-  window.scrollTo(0, 0);
-  if (view === 'studio') {
-    previewSized = false;
-    if (!state.stream) startCamera();
-    refreshCard();
-  } else if (!state.busy) {
-    stopCamera();
-    $('shutter').disabled = true;
-  }
-  updateEyeline();
+const phoneLayout = window.matchMedia('(max-width: 760px), (max-height: 500px) and (orientation: landscape)');
+
+function selectTab(name) {
+  if (name === 'card' && !phoneLayout.matches) name = 'templates';
+  device.tab = name;
+  saveDevice();
+  document.querySelector('.studio').dataset.tab = name;
+  for (const t of document.querySelectorAll('.dock-tabs [data-tab]')) t.setAttribute('aria-selected', String(t.dataset.tab === name));
+  for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== name;
+  if (name === 'look') updateThumbs();
+  if (name === 'card') refreshCard();
 }
 
-const routeFromHash = () => (location.hash === '#studio' ? 'studio' : 'home');
+function setupDockTabs() {
+  for (const t of document.querySelectorAll('.dock-tabs [data-tab]')) t.onclick = () => selectTab(t.dataset.tab);
+  phoneLayout.addEventListener?.('change', () => selectTab(device.tab));
+  selectTab(device.tab);
+}
 
-function setupPanelTabs() {
-  const tabs = document.querySelectorAll('.panel-tabs [data-tab]');
-  const select = (name) => {
-    device.tab = name;
-    saveDevice();
-    for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === name));
-    for (const p of document.querySelectorAll('[data-panel]')) p.hidden = p.dataset.panel !== name;
-    if (name === 'look') updateThumbs();
+const DOCS = { faq: 'faqDialog', privacy: 'privacyDialog', support: 'supportDialog' };
+
+function openDoc(name, { faq } = {}) {
+  const id = DOCS[name];
+  if (!id) return;
+  for (const other of Object.values(DOCS)) if (other !== id && $(other).open) closeDialog($(other));
+  const dlg = $(id);
+  if (!dlg.open) openDialog(dlg);
+  if (faq) {
+    const item = $(`faq-${faq}`);
+    if (item) {
+      item.open = true;
+      item.scrollIntoView({ block: 'start' });
+    }
+  }
+}
+
+function setupDocs() {
+  for (const a of document.querySelectorAll('[data-doc]')) {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      openDoc(a.dataset.doc, { faq: a.dataset.faq });
+    });
+  }
+  for (const a of document.querySelectorAll('[data-support], #supportToggle')) {
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      openDoc('support');
+    });
+  }
+  // faq.html and privacy.html redirect here with a hash.
+  const fromHash = () => {
+    const name = location.hash.slice(1);
+    if (DOCS[name]) {
+      openDoc(name);
+      history.replaceState(null, '', location.pathname + location.search);
+    }
   };
-  for (const t of tabs) t.onclick = () => select(t.dataset.tab);
-  select(device.tab);
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
 }
 
 // ---------------------------------------------------------------------------
@@ -1639,7 +1650,7 @@ async function init() {
   buildFormatPicker();
   buildFramePicker();
   buildStickerShelves();
-  setupPanelTabs();
+  setupDockTabs();
   setupStickerDragging();
   syncLayoutPanel();
   syncTextFields();
@@ -1650,7 +1661,7 @@ async function init() {
   syncStampGuide();
   refreshCard();
   renderRoll();
-  buildHome();
+  watchBooth($('boothSketch'), $('booth'), { sign: $('boothSign'), viewfinder: $('viewfinder'), base: $('boothBase') });
 
   booth.on('style', onStyle);
   booth.on('text', () => {
@@ -1659,18 +1670,7 @@ async function init() {
   });
   booth.on('sessions', renderRoll);
 
-  // Navigation
-  for (const a of document.querySelectorAll('[data-go]')) {
-    a.addEventListener('click', (e) => {
-      e.preventDefault();
-      showView(a.dataset.go);
-    });
-  }
-  window.addEventListener('popstate', () => showView(routeFromHash(), { push: false }));
-  $('supportToggle').onclick = (e) => {
-    e.preventDefault();
-    openDialog($('supportDialog'));
-  };
+  setupDocs();
   for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => closeDialog(b.closest('dialog'));
   for (const dlg of document.querySelectorAll('dialog')) {
     dlg.addEventListener('cancel', (e) => {
@@ -1681,6 +1681,11 @@ async function init() {
   }
 
   // Templates
+  $('templateGroupSelect').onchange = () => {
+    state.templateGroup = $('templateGroupSelect').value;
+    buildTemplateGroups();
+    buildTemplateGrid();
+  };
   $('templateSearch').addEventListener('input', () => {
     state.templateQuery = $('templateSearch').value;
     if (state.templateQuery && state.templateGroup !== 'all') {
@@ -1794,7 +1799,7 @@ async function init() {
   refreshPrinter();
   setInterval(() => !state.busy && refreshPrinter(), 15000);
   document.fonts?.ready.then(refreshCard);
-  showView(routeFromHash(), { push: false });
+  maybeStartCamera();
   requestAnimationFrame(renderLoop);
   const first = (await booth.sessions())[0];
   if (first) openSession(first);

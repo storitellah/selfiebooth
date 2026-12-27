@@ -17,7 +17,7 @@ Choose a template and take the photos. Each card goes to your Wi-Fi, USB or Blue
 ![Zero dependencies](https://img.shields.io/badge/dependencies-0-44444c?style=flat-square)
 ![Node 18+](https://img.shields.io/badge/node-18%2B-7b7b84?style=flat-square)
 
-<img src="docs/screenshots/studio.jpg" alt="The Selfie Studio booth: 108 templates on the left, the live camera with a gold frame in the middle, and the finished card and film roll on the right" width="100%" />
+<img src="docs/screenshots/studio.jpg" alt="Selfie Studio on one screen: a hand-drawn booth around the live camera, the template bar below it, and the finished card and film roll on the right" width="100%" />
 
 **108 templates** · **50 looks** · **22 frames** · **9 layouts** · **42 stickers you can drag** · **automatic printing**
 
@@ -25,12 +25,12 @@ Choose a template and take the photos. Each card goes to your Wi-Fi, USB or Blue
 
 ---
 
-## Why Selfie Studio
+## Highlights
 
 - **It prints automatically.** Every card goes straight to the printer, with no dialog and no one standing by. Wi-Fi printers (AirPrint, Mopria, IPP Everywhere), USB and paired printers go through the small desktop app. Bluetooth photo and thermal printers connect straight from the website.
 - **It works with almost any printer.** Selfie Studio asks the printer what it accepts and sends JPEG, PDF, PWG Raster or Apple Raster (URF) to match. That covers the Canon SELPHY range, office inkjets and pocket thermal printers alike.
-- **It looks like a studio, not a toy.** A clean interface, a dark camera stage, and templates designed for weddings, galas, brand events and editorial portraits.
-- **It edits like a phone editor.** 50 looks, including 22 Snapseed-inspired edits: Portrait, HDR Scape, Drama, Glamour Glow, Tonal Contrast, Structure, Retrolux, Grainy Film, Lens Blur and more.
+- **Everything is on one screen.** The live camera sits inside a hand-drawn booth, with the settings bar below it and the card beside it. Nothing scrolls, on a 14-inch laptop or on a phone.
+- **50 looks**, including 22 Snapseed-inspired edits: Portrait, HDR Scape, Drama, Glamour Glow, Tonal Contrast, Structure, Retrolux, Grainy Film, Lens Blur and more.
 - **It's private by design.** There are no accounts and nothing is uploaded. Photos stay in your browser until you share, save or print them.
 
 ## A look inside
@@ -41,7 +41,7 @@ Choose a template and take the photos. Each card goes to your Wi-Fi, USB or Blue
     <td width="50%"><img src="docs/screenshots/frames.jpg" alt="The frame picker: classic mats, shapes, camera frames and decorative gold, deco and neon frames" /></td>
   </tr>
   <tr>
-    <td><b>Looks that mean business.</b> Colour, black &amp; white, bright white, and a Snapseed-inspired set with real local-contrast, structure, skin-smoothing, glow and lens-blur processing. The live preview shows exactly what will print.</td>
+    <td><b>Looks.</b> Colour, black &amp; white, bright white, and a Snapseed-inspired set with real local-contrast, structure, skin-smoothing, glow and lens-blur processing. The live preview shows exactly what will print.</td>
     <td><b>22 frames, drawn at print resolution.</b> Gallery mats, instant prints, double rules, circle and cameo cut-outs, 35mm film, a viewfinder, cinema bars, a date stamp, gold leaf, art deco, filigree and neon. They stay sharp at any size.</td>
   </tr>
   <tr>
@@ -50,11 +50,9 @@ Choose a template and take the photos. Each card goes to your Wi-Fi, USB or Blue
   </tr>
   <tr>
     <td><b>Stickers you place yourself.</b> Tap to add one, then drag it on the live camera. Pinch to resize and rotate, scroll or use the arrow keys on a computer, or use the toolbar. The same placement goes on every photo.</td>
-    <td><b>Ready in seconds.</b> Share to WhatsApp, AirDrop or Messages, save a full-resolution JPEG or the 4×6 print sheet, or print again. Every card is kept in the film roll.</td>
+    <td><b>The finished card.</b> Share to WhatsApp, AirDrop or Messages, save a full-resolution JPEG or the 4×6 print sheet, or print again. Every card is kept in the film roll.</td>
   </tr>
 </table>
-
-<p align="center"><img src="docs/screenshots/home.jpg" alt="The Selfie Studio home page" width="100%" /></p>
 
 ## Everything in the box
 
@@ -155,6 +153,7 @@ Plain JavaScript modules in the browser and a small Node server, with **zero dep
 server.js               static server + printer API (/api/printer, /api/printers, /api/print)
 lib/                    IPP client, mDNS discovery, subnet scan, printer selection and format fallback
 public/js/app.js        the booth: camera, live preview, sticker dragging, shooting, printing
+public/js/sketch.js     the hand-drawn booth around the camera
 public/js/booth.js      the saved style and the film roll
 public/js/layout.js     layouts, papers, typefaces, card and 4×6 sheet rendering
 public/js/templates.js  the 108 templates

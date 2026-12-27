@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-view="home">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -14,12 +14,12 @@
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/icon-180.png" />
     <script src="install.js" defer></script>
-    <meta name="description" content="Selfie Studio by Storitellah: a free, private photo booth in your browser. 108 templates, 50 looks including Snapseed-style edits, 22 frames, drag-and-drop stickers, and automatic printing to Wi-Fi and Bluetooth printers." />
+    <meta name="description" content="Selfie Studio by Storitellah is a free photo booth that runs in your browser: 108 templates, 50 looks including Snapseed-style edits, 22 frames, drag-and-drop stickers, and automatic printing to Wi-Fi and Bluetooth printers." />
     <meta property="og:title" content="Selfie Studio by Storitellah" />
     <meta property="og:description" content="A free photo booth in your browser: 108 templates, pro looks, frames, draggable stickers and automatic printing." />
     <meta property="og:image" content="https://selfiebooth.pages.dev/og.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <title>Selfie Studio by Storitellah · the photo booth that prints</title>
+    <title>Selfie Studio by Storitellah · photo booth</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -57,6 +57,8 @@
       <symbol id="i-layout" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="1.5" fill="none" stroke="currentColor" stroke-width="2" /><path d="M9.5 6h5M9.5 10h5M9.5 14h5" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></symbol>
       <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /><circle cx="12" cy="7.6" r="1.3" fill="currentColor" /></symbol>
+      <symbol id="i-card" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="1.5" fill="none" stroke="currentColor" stroke-width="2" /><rect x="9.5" y="5" width="5" height="4" fill="currentColor" /><rect x="9.5" y="10.5" width="5" height="4" fill="currentColor" /></symbol>
       <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></symbol>
     </svg>
 
@@ -67,257 +69,317 @@
       <span class="eyeline-label">look here</span>
     </div>
 
-    <!-- ═════════════════════════ HOME ═════════════════════════ -->
-    <section id="home" class="home" aria-label="Selfie Studio">
-      <header class="site-header">
-        <a class="logo" href="#" data-go="home" aria-label="Selfie Studio home"><svg class="logo-mark"><use href="#logo" /></svg><span class="logo-name">Selfie Studio</span><span class="logo-by">by Storitellah</span></a>
-        <nav class="site-nav" aria-label="Main">
-          <a href="#features">Features</a>
-          <a href="#printing">Printing</a>
-          <a href="faq.html">FAQ</a>
-          <a class="btn btn-dark btn-small" href="#studio" data-go="studio">Open the booth</a>
-        </nav>
-      </header>
-
-      <div class="hero">
-        <div class="hero-copy">
-          <p class="eyebrow">Free · private · works in your browser</p>
-          <h1>The photo booth<br />that prints itself.</h1>
-          <p class="lede">Strips, postcards and prints in seconds. Pick a template, strike a pose, and Selfie Studio sends every card to your Wi-Fi or Bluetooth printer automatically.</p>
-          <div class="hero-actions">
-            <a class="btn btn-accent btn-big" href="#studio" data-go="studio" id="enterStudio"><svg><use href="#i-camera" /></svg>Open the booth</a>
-            <a class="btn btn-ghost btn-big" href="#printing">How printing works</a>
-          </div>
-          <ul class="hero-stats" aria-label="What's inside">
-            <li><b>108</b><span>templates</span></li>
-            <li><b>50</b><span>looks</span></li>
-            <li><b>22</b><span>frames</span></li>
-            <li><b>9</b><span>layouts</span></li>
-          </ul>
-        </div>
-        <div class="hero-art" aria-hidden="true"><div class="hero-cards" id="heroCards"></div></div>
-      </div>
-
-      <section class="features" id="features" aria-label="Features">
-        <article class="feature">
-          <span class="feature-icon"><svg><use href="#i-grid" /></svg></span>
-          <h2>108 templates</h2>
-          <p>Weddings, parties, corporate events, editorial, seasonal and minimal styles. One tap sets the layout, look, paper, frame and lettering.</p>
-        </article>
-        <article class="feature">
-          <span class="feature-icon"><svg><use href="#i-sliders" /></svg></span>
-          <h2>Pro looks</h2>
-          <p>50 looks, including Snapseed-style edits like Portrait, Structure, HDR Scape, Drama, Glamour Glow, Tonal Contrast and Lens Blur.</p>
-        </article>
-        <article class="feature">
-          <span class="feature-icon"><svg><use href="#i-frame" /></svg></span>
-          <h2>Frames &amp; stickers</h2>
-          <p>22 frames, from gallery mats and 35mm film to gold leaf and art deco. Drag, resize and rotate stickers right on the live camera.</p>
-        </article>
-        <article class="feature">
-          <span class="feature-icon"><svg><use href="#i-printer" /></svg></span>
-          <h2>Prints itself</h2>
-          <p>Every card goes to the printer the moment it's taken: Wi-Fi photo printers, AirPrint and Mopria printers, Bluetooth thermal printers.</p>
-        </article>
-      </section>
-
-      <section class="showcase" aria-label="Template gallery">
-        <div class="section-head">
-          <h2>Start from a template</h2>
-          <a class="link-arrow" href="#studio" data-go="studio">Browse all 108 <svg><use href="#i-arrow" /></svg></a>
-        </div>
-        <div class="showcase-row" id="homeTemplates"></div>
-      </section>
-
-      <section class="printing" id="printing" aria-label="Printing">
-        <div class="printing-copy">
-          <h2>Automatic printing, any printer</h2>
-          <p>Selfie Studio finds the printer for you and picks the right format, so there's nothing to set up.</p>
-        </div>
-        <ol class="print-steps">
-          <li><span class="step-icon"><svg><use href="#i-wifi" /></svg></span><div><h3>Wi-Fi printers</h3><p>Canon SELPHY, Epson, HP, Brother and any AirPrint, Mopria or IPP Everywhere printer on your network. Sent as JPEG, PDF or raster, whichever the printer prefers, on 4×6 photo paper.</p></div></li>
-          <li><span class="step-icon"><svg><use href="#i-bluetooth" /></svg></span><div><h3>Bluetooth printers</h3><p>Pocket thermal printers connect straight from Chrome or Edge, no app needed. Printers paired with your computer appear in the list too.</p></div></li>
-          <li><span class="step-icon"><svg><use href="#i-printer" /></svg></span><div><h3>Any other printer</h3><p>The booth opens your device's print dialog with the 4×6 sheet ready. Strips come two to a sheet, with a cut line down the middle.</p></div></li>
-        </ol>
-      </section>
-
-      <section class="privacy-band" aria-label="Privacy">
-        <svg><use href="#i-shield" /></svg>
-        <p><b>Your photos never leave your device.</b> No account, no uploads, no watermark. Cards are kept in your browser's film roll until you clear them.</p>
-      </section>
-
-      <footer class="site-footer">
-        <p class="made-by">Made by <a href="https://storitellah.com" target="_blank" rel="noopener">Storitellah</a>
-          <a class="ig-link" href="https://instagram.com/storitellah" target="_blank" rel="noopener" aria-label="Storitellah on Instagram"><svg><use href="#i-instagram" /></svg>@storitellah</a>
-        </p>
-        <nav class="foot-links" aria-label="More">
-          <a href="faq.html">FAQ</a>
-          <a href="privacy.html">Privacy</a>
-          <a href="#support" id="supportToggle">Support the project</a>
+    <div class="app">
+      <header class="bar">
+        <a class="logo" href="https://storitellah.com" target="_blank" rel="noopener" aria-label="Selfie Studio by Storitellah"><svg class="logo-mark"><use href="#logo" /></svg><span class="logo-name">Selfie Studio</span><span class="logo-by">by Storitellah</span></a>
+        <nav class="bar-links" aria-label="About">
+          <a href="#faq" data-doc="faq">FAQ</a>
+          <a href="#privacy" data-doc="privacy">Privacy</a>
+          <a href="#support" id="supportToggle">Support</a>
           <a href="#" class="install-app" data-install-app>Install app</a>
         </nav>
-      </footer>
-    </section>
-
-    <!-- ═════════════════════════ STUDIO ═════════════════════════ -->
-    <section id="studio" class="studio-view" aria-label="Photo booth">
-      <header class="topbar">
-        <a class="icon-btn" href="#" data-go="home" aria-label="Back to the home page" title="Home"><svg><use href="#i-back" /></svg></a>
-        <a class="logo" href="https://storitellah.com" target="_blank" rel="noopener"><svg class="logo-mark"><use href="#logo" /></svg><span class="logo-name">Selfie Studio</span><span class="logo-by">by Storitellah</span></a>
-        <div class="topbar-right">
+        <div class="bar-right">
+          <a class="icon-btn bar-info" href="#faq" data-doc="faq" aria-label="FAQ and privacy" title="FAQ"><svg><use href="#i-info" /></svg></a>
+          <a class="icon-btn" href="https://instagram.com/storitellah" target="_blank" rel="noopener" aria-label="Storitellah on Instagram" title="@storitellah"><svg><use href="#i-instagram" /></svg></a>
           <button id="printerChip" class="chip" type="button" aria-haspopup="dialog">
             <span class="dot"></span><svg class="chip-icon"><use href="#i-printer" /></svg><span class="chip-label">printer</span>
           </button>
-          <a class="icon-btn" href="https://instagram.com/storitellah" target="_blank" rel="noopener" aria-label="Storitellah on Instagram" title="@storitellah"><svg><use href="#i-instagram" /></svg></a>
         </div>
       </header>
 
       <main class="studio">
-        <aside class="panel" aria-label="Studio settings">
-          <nav class="panel-tabs" role="tablist" aria-label="Settings">
+        <!-- The booth: a hand-drawn cabinet around the live camera -->
+        <section class="booth-area" aria-label="Camera">
+          <div class="booth" id="booth">
+            <svg class="booth-sketch" id="boothSketch" aria-hidden="true"></svg>
+            <div class="booth-sign" id="boothSign"><span class="sign-top">Photos</span><span class="sign-name">Selfie Studio</span></div>
+            <div class="booth-window" id="boothWindow">
+              <div class="vf-wrap" id="vfWrap">
+                <div class="viewfinder" id="viewfinder">
+                  <canvas id="preview" aria-label="Live camera preview. Drag stickers to move them."></canvas>
+                  <div class="sticker-tools" id="stickerTools" hidden>
+                    <button type="button" data-st="smaller" aria-label="Smaller" title="Smaller"><svg><use href="#i-minus" /></svg></button>
+                    <button type="button" data-st="larger" aria-label="Larger" title="Larger"><svg><use href="#i-plus" /></svg></button>
+                    <button type="button" data-st="rotate" aria-label="Rotate" title="Rotate"><svg><use href="#i-rotate" /></svg></button>
+                    <button type="button" data-st="remove" aria-label="Remove sticker" title="Remove"><svg><use href="#i-trash" /></svg></button>
+                  </div>
+                  <div id="stampGuide" class="stamp-guide" hidden aria-hidden="true"></div>
+                  <div id="lensCue" class="lens-cue" hidden>Look into the camera lens</div>
+                  <div id="countdown" class="countdown" aria-live="assertive"></div>
+                  <div id="flash" class="flash" aria-hidden="true"></div>
+                  <div id="cameraMsg" class="camera-msg" hidden>
+                    <p class="camera-msg-title">Starting the camera…</p>
+                    <p class="camera-msg-body">Allow camera access when your browser asks.</p>
+                    <div class="camera-msg-actions">
+                      <button id="retryCamera" class="btn btn-accent" type="button" hidden>Try again</button>
+                      <button class="btn btn-light" type="button" data-import>Use photos instead</button>
+                    </div>
+                  </div>
+                  <div class="shot-dots" id="shotDots" aria-hidden="true"></div>
+                </div>
+              </div>
+            </div>
+            <div class="booth-base" id="boothBase">
+              <div class="stage-controls">
+                <button class="btn btn-round" type="button" data-import title="Use photos from this device" aria-label="Use photos from this device"><svg><use href="#i-image" /></svg></button>
+                <button id="shutter" class="shutter" type="button" disabled aria-label="Take photos"><span class="shutter-ring"></span></button>
+                <button class="btn btn-round" type="button" id="clearShots" title="Start a new card" aria-label="Start a new card"><svg><use href="#i-refresh" /></svg></button>
+              </div>
+              <p class="hint" id="shootHint">Press <kbd>space</kbd> to start</p>
+            </div>
+          </div>
+          <input id="importInput" type="file" accept="image/*" multiple hidden />
+        </section>
+
+        <!-- The card: on a computer a column, on a phone a dock tab -->
+        <section class="strip-col" aria-label="Your card">
+          <div class="card-stage">
+            <div class="strip-holder" id="stripHolder"><canvas id="stripPreview" aria-label="Your card. Click a photo to retake it."></canvas></div>
+          </div>
+          <div class="card-side">
+            <div class="card-actions" id="cardActions">
+              <button class="btn btn-accent" type="button" data-action="share"><svg><use href="#i-share" /></svg>Share</button>
+              <button class="btn" type="button" data-action="save"><svg><use href="#i-save" /></svg>Save</button>
+              <button class="btn" type="button" data-action="print"><svg><use href="#i-printer" /></svg>Print</button>
+            </div>
+            <p class="print-status" id="printStatus" role="status"></p>
+            <div class="roll">
+              <div class="roll-head">
+                <h3>Film roll <span class="roll-count" id="rollCount"></span></h3>
+                <div class="roll-actions">
+                  <button class="link-btn" type="button" id="rollZip">Download all</button>
+                  <button class="link-btn danger" type="button" id="rollClear">Clear</button>
+                </div>
+              </div>
+              <div class="roll-list" id="rollList" role="listbox" aria-label="Cards on this device"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Settings dock: each tab is one row that scrolls sideways -->
+        <section class="dock" aria-label="Booth settings">
+          <nav class="dock-tabs" role="tablist" aria-label="Settings">
             <button type="button" role="tab" data-tab="templates" aria-selected="true"><svg><use href="#i-grid" /></svg><span>Templates</span></button>
             <button type="button" role="tab" data-tab="layout" aria-selected="false"><svg><use href="#i-layout" /></svg><span>Layout</span></button>
             <button type="button" role="tab" data-tab="look" aria-selected="false"><svg><use href="#i-sliders" /></svg><span>Look</span></button>
             <button type="button" role="tab" data-tab="frame" aria-selected="false"><svg><use href="#i-frame" /></svg><span>Frame</span></button>
             <button type="button" role="tab" data-tab="stickers" aria-selected="false"><svg><use href="#i-sticker" /></svg><span>Stickers</span></button>
             <button type="button" role="tab" data-tab="setup" aria-selected="false"><svg><use href="#i-gear" /></svg><span>Setup</span></button>
+            <button type="button" role="tab" data-tab="card" aria-selected="false" class="tab-card"><svg><use href="#i-card" /></svg><span>Card</span></button>
           </nav>
 
-          <div class="panel-body">
-            <div class="panel-section" data-panel="templates" role="tabpanel">
-              <div class="search"><svg><use href="#i-search" /></svg><input id="templateSearch" type="search" placeholder="Search 108 templates" autocomplete="off" aria-label="Search templates" /></div>
-              <div class="chips" id="templateGroups" role="tablist" aria-label="Template categories"></div>
-              <div class="template-grid" id="templateGrid" role="listbox" aria-label="Templates"></div>
+          <div class="dock-body">
+            <div class="rail" data-panel="templates" role="tabpanel">
+              <div class="rail-side">
+                <div class="search"><svg><use href="#i-search" /></svg><input id="templateSearch" type="search" placeholder="Search 108 templates" autocomplete="off" aria-label="Search templates" /></div>
+                <div class="chips" id="templateGroups" role="tablist" aria-label="Template categories"></div>
+                <select id="templateGroupSelect" class="group-select" aria-label="Template category"></select>
+              </div>
+              <div class="rail-scroll template-grid" id="templateGrid" role="listbox" aria-label="Templates"></div>
             </div>
 
-            <div class="panel-section" data-panel="layout" role="tabpanel" hidden>
-              <h3 class="field-label">Layout</h3>
-              <div class="format-picker" id="formatPicker" role="radiogroup" aria-label="Layout"></div>
-              <h3 class="field-label">Paper</h3>
-              <div class="swatches" id="backdrops" role="radiogroup" aria-label="Paper colour"></div>
-              <h3 class="field-label">Caption <span class="hint">only printed if you add one</span></h3>
-              <input id="caption" type="text" maxlength="48" placeholder="Add a caption" autocomplete="off" aria-label="Caption" />
-              <div class="idea-chips" id="captionIdeas"></div>
-              <div class="font-picker" id="captionFonts" role="radiogroup" aria-label="Lettering"></div>
-              <h3 class="field-label">Finish</h3>
-              <label class="row switch"><input id="tilt" type="checkbox" /><span></span>Snapshot tilt</label>
-              <label class="row switch"><input id="postage" type="checkbox" /><span></span>Postage stamps</label>
-              <div id="stampOptions" class="stamp-options" hidden>
-                <div class="segmented" role="radiogroup" aria-label="Stamp shape">
-                  <button type="button" role="radio" data-shape="portrait">Portrait</button>
-                  <button type="button" role="radio" data-shape="square">Square</button>
+            <div class="rail" data-panel="layout" role="tabpanel" hidden>
+              <div class="rail-scroll">
+                <div class="rail-group">
+                  <h3 class="field-label">Layout</h3>
+                  <div class="format-picker" id="formatPicker" role="radiogroup" aria-label="Layout"></div>
                 </div>
-                <input id="stampText" type="text" maxlength="30" placeholder="Stamp text (optional)" autocomplete="off" aria-label="Stamp text" />
-                <input id="stampValues" type="text" maxlength="40" placeholder="Stamp values, e.g. 10, 25, 50" autocomplete="off" aria-label="Stamp values" />
-              </div>
-              <p class="note">The date and time are printed on every card.</p>
-            </div>
-
-            <div class="panel-section" data-panel="look" role="tabpanel" hidden>
-              <div class="segmented tabs" role="tablist" id="lookTabs"></div>
-              <div class="looks" id="looks" role="listbox" aria-label="Looks"></div>
-            </div>
-
-            <div class="panel-section" data-panel="frame" role="tabpanel" hidden>
-              <div class="frames" id="framePicker" role="radiogroup" aria-label="Frame around each photo"></div>
-            </div>
-
-            <div class="panel-section" data-panel="stickers" role="tabpanel" hidden>
-              <p class="note first">Tap a sticker to add it, then <b>drag it on the camera preview</b>. Scroll or pinch to resize, use the toolbar to rotate or remove.</p>
-              <div class="sticker-actions">
-                <span class="count" id="stickerCount"></span>
-                <button id="stickerClear" class="btn btn-ghost btn-small" type="button"><svg><use href="#i-trash" /></svg>Remove all</button>
-              </div>
-              <div id="stickerShelves"></div>
-            </div>
-
-            <div class="panel-section" data-panel="setup" role="tabpanel" hidden>
-              <h3 class="field-label">Camera</h3>
-              <select id="cameraSelect" aria-label="Camera"></select>
-              <p id="cameraInfo" class="note mono"></p>
-              <label class="row">Countdown
-                <select id="countdownSecs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select>
-              </label>
-              <label class="row">Eye-contact guide
-                <select id="eyelineMode">
-                  <option value="auto">Automatic</option>
-                  <option value="top">Top of screen</option>
-                  <option value="lens">Camera lens</option>
-                  <option value="off">Off</option>
-                </select>
-              </label>
-              <label class="row switch"><input id="mirror" type="checkbox" checked /><span></span>Mirror preview and photos</label>
-              <details class="help">
-                <summary>Using a professional camera?</summary>
-                <p>Connect it with an <b>HDMI capture card</b> (such as Elgato Cam Link) or by <b>USB-C in webcam mode</b> (most Canon, Sony, Nikon, Fujifilm and Panasonic cameras). Turn off the camera's on-screen display and auto power-off, then pick it from the list above.</p>
-              </details>
-              <h3 class="field-label">Printing</h3>
-              <label class="row switch"><input id="autoPrint" type="checkbox" checked /><span></span>Print every card automatically</label>
-              <label class="row">Copies
-                <select id="copies"><option>1</option><option>2</option><option>3</option><option>4</option></select>
-              </label>
-              <button id="openPrinter" class="btn btn-ghost btn-small" type="button"><svg><use href="#i-printer" /></svg>Printer settings</button>
-            </div>
-          </div>
-        </aside>
-
-        <section class="stage" aria-label="Camera">
-          <div class="vf-wrap" id="vfWrap">
-            <div class="viewfinder" id="viewfinder">
-              <canvas id="preview" aria-label="Live camera preview. Drag stickers to move them."></canvas>
-              <div class="sticker-tools" id="stickerTools" hidden>
-                <button type="button" data-st="smaller" aria-label="Smaller" title="Smaller"><svg><use href="#i-minus" /></svg></button>
-                <button type="button" data-st="larger" aria-label="Larger" title="Larger"><svg><use href="#i-plus" /></svg></button>
-                <button type="button" data-st="rotate" aria-label="Rotate" title="Rotate"><svg><use href="#i-rotate" /></svg></button>
-                <button type="button" data-st="remove" aria-label="Remove sticker" title="Remove"><svg><use href="#i-trash" /></svg></button>
-              </div>
-              <div id="stampGuide" class="stamp-guide" hidden aria-hidden="true"></div>
-              <div id="lensCue" class="lens-cue" hidden>Look into the camera lens</div>
-              <div id="countdown" class="countdown" aria-live="assertive"></div>
-              <div id="flash" class="flash" aria-hidden="true"></div>
-              <div id="cameraMsg" class="camera-msg" hidden>
-                <p class="camera-msg-title">Starting the camera…</p>
-                <p class="camera-msg-body">Allow camera access when your browser asks.</p>
-                <div class="camera-msg-actions">
-                  <button id="retryCamera" class="btn btn-light" type="button" hidden>Try again</button>
-                  <button class="btn btn-light" type="button" data-import>Use photos instead</button>
+                <div class="rail-group">
+                  <h3 class="field-label">Paper</h3>
+                  <div class="swatches" id="backdrops" role="radiogroup" aria-label="Paper colour"></div>
+                </div>
+                <div class="rail-group caption-group">
+                  <h3 class="field-label">Caption <span class="hint">printed only if you add one</span></h3>
+                  <input id="caption" type="text" maxlength="48" placeholder="Add a caption" autocomplete="off" aria-label="Caption" />
+                  <div class="idea-chips" id="captionIdeas"></div>
+                </div>
+                <div class="rail-group">
+                  <h3 class="field-label">Lettering</h3>
+                  <div class="font-picker" id="captionFonts" role="radiogroup" aria-label="Lettering"></div>
+                </div>
+                <div class="rail-group finish-group">
+                  <h3 class="field-label">Finish</h3>
+                  <label class="row switch"><input id="tilt" type="checkbox" /><span></span>Snapshot tilt</label>
+                  <label class="row switch"><input id="postage" type="checkbox" /><span></span>Postage stamps</label>
+                  <p class="note">The date and time print on every card.</p>
+                </div>
+                <div id="stampOptions" class="rail-group stamp-options" hidden>
+                  <h3 class="field-label">Stamps</h3>
+                  <div class="segmented" role="radiogroup" aria-label="Stamp shape">
+                    <button type="button" role="radio" data-shape="portrait">Portrait</button>
+                    <button type="button" role="radio" data-shape="square">Square</button>
+                  </div>
+                  <input id="stampText" type="text" maxlength="30" placeholder="Stamp text (optional)" autocomplete="off" aria-label="Stamp text" />
+                  <input id="stampValues" type="text" maxlength="40" placeholder="Values, e.g. 10, 25, 50" autocomplete="off" aria-label="Stamp values" />
                 </div>
               </div>
-              <div class="shot-dots" id="shotDots" aria-hidden="true"></div>
             </div>
-          </div>
-          <div class="stage-controls">
-            <button class="btn btn-round" type="button" data-import title="Use photos from this device" aria-label="Use photos from this device"><svg><use href="#i-image" /></svg></button>
-            <button id="shutter" class="shutter" type="button" disabled aria-label="Take photos"><span class="shutter-ring"></span></button>
-            <button class="btn btn-round" type="button" id="clearShots" title="Start a new card" aria-label="Start a new card"><svg><use href="#i-refresh" /></svg></button>
-          </div>
-          <p class="hint" id="shootHint">Press <kbd>space</kbd> to start</p>
-          <input id="importInput" type="file" accept="image/*" multiple hidden />
-        </section>
 
-        <section class="strip-col" aria-label="Your card">
-          <div class="card-stage">
-            <div class="strip-holder" id="stripHolder"><canvas id="stripPreview" aria-label="Your card. Click a photo to retake it."></canvas></div>
-          </div>
-          <div class="card-actions" id="cardActions">
-            <button class="btn btn-accent" type="button" data-action="share"><svg><use href="#i-share" /></svg>Share</button>
-            <button class="btn" type="button" data-action="save"><svg><use href="#i-save" /></svg>Save</button>
-            <button class="btn" type="button" data-action="print"><svg><use href="#i-printer" /></svg>Print</button>
-          </div>
-          <p class="print-status" id="printStatus" role="status"></p>
-          <div class="roll">
-            <div class="roll-head">
-              <h3>Film roll <span class="roll-count" id="rollCount"></span></h3>
-              <div class="roll-actions">
-                <button class="link-btn" type="button" id="rollZip">Download all</button>
-                <button class="link-btn danger" type="button" id="rollClear">Clear</button>
+            <div class="rail" data-panel="look" role="tabpanel" hidden>
+              <div class="rail-side">
+                <div class="segmented look-tabs" role="tablist" id="lookTabs"></div>
+              </div>
+              <div class="rail-scroll looks" id="looks" role="listbox" aria-label="Looks"></div>
+            </div>
+
+            <div class="rail" data-panel="frame" role="tabpanel" hidden>
+              <div class="rail-scroll frames" id="framePicker" role="radiogroup" aria-label="Frame around each photo"></div>
+            </div>
+
+            <div class="rail" data-panel="stickers" role="tabpanel" hidden>
+              <div class="rail-side">
+                <p class="note">Tap a sticker to add it, then drag it on the camera. Pinch or scroll to resize.</p>
+                <div class="sticker-actions">
+                  <span class="count" id="stickerCount"></span>
+                  <button id="stickerClear" class="btn btn-ghost btn-small" type="button"><svg><use href="#i-trash" /></svg>Remove all</button>
+                </div>
+              </div>
+              <div class="rail-scroll" id="stickerShelves"></div>
+            </div>
+
+            <div class="rail" data-panel="setup" role="tabpanel" hidden>
+              <div class="rail-scroll">
+                <div class="rail-group setup-group">
+                  <h3 class="field-label">Camera</h3>
+                  <select id="cameraSelect" aria-label="Camera"></select>
+                  <p id="cameraInfo" class="note mono"></p>
+                  <label class="row switch"><input id="mirror" type="checkbox" checked /><span></span>Mirror preview and photos</label>
+                  <button class="link-btn" type="button" data-doc="faq" data-faq="pro-camera">Using a DSLR or mirrorless camera?</button>
+                </div>
+                <div class="rail-group setup-group">
+                  <h3 class="field-label">Shooting</h3>
+                  <label class="row">Countdown
+                    <select id="countdownSecs"><option value="3">3 seconds</option><option value="5">5 seconds</option><option value="10">10 seconds</option></select>
+                  </label>
+                  <label class="row">Eye-contact guide
+                    <select id="eyelineMode">
+                      <option value="auto">Automatic</option>
+                      <option value="top">Top of screen</option>
+                      <option value="lens">Camera lens</option>
+                      <option value="off">Off</option>
+                    </select>
+                  </label>
+                </div>
+                <div class="rail-group setup-group">
+                  <h3 class="field-label">Printing</h3>
+                  <label class="row switch"><input id="autoPrint" type="checkbox" checked /><span></span>Print every card automatically</label>
+                  <label class="row">Copies
+                    <select id="copies"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+                  </label>
+                  <button id="openPrinter" class="btn btn-ghost btn-small" type="button"><svg><use href="#i-printer" /></svg>Printer settings</button>
+                </div>
               </div>
             </div>
-            <div class="roll-list" id="rollList" role="listbox" aria-label="Cards on this device"></div>
+
+            <!-- Phones: the card column is moved in here (see .studio[data-tab='card']) -->
+            <div class="rail rail-card-spacer" data-panel="card" role="tabpanel" hidden></div>
           </div>
         </section>
       </main>
-    </section>
+    </div>
+
+    <!-- FAQ -->
+    <dialog id="faqDialog" class="sheet-dialog doc-dialog" aria-labelledby="faqTitle">
+      <div class="dialog-head"><h2 id="faqTitle">FAQ</h2><button class="icon-btn" type="button" data-close aria-label="Close"><svg><use href="#i-close" /></svg></button></div>
+      <div class="doc-body faq">
+        <details><summary>Is it free?</summary>
+          <p>Yes. There's no sign-up, no watermark and no limit. The Support link at the top of the page is there if you'd like to chip in.</p></details>
+
+        <details><summary>How do I take photos?</summary>
+          <p>Allow the camera, then pick a template from the bar under the booth (there are 108) or set your own layout, look and frame. Press the shutter or the space bar; a countdown runs before each photo. The finished card can be shared, saved or printed, and it goes into the film roll. To retake one photo, tap it on the card.</p></details>
+
+        <details><summary>Can I move the stickers?</summary>
+          <p>Yes. Tap a sticker in the <b>Stickers</b> tab to add it, then drag it anywhere on the live preview. Pinch with two fingers to resize and rotate it, or use the toolbar above the preview. On a computer you can scroll over a sticker to resize it (hold Shift to rotate), nudge it with the arrow keys, and remove it with Delete or a double-click. A card holds up to 12 stickers, placed in the same spot on every photo.</p></details>
+
+        <details><summary>What are the frames and looks?</summary>
+          <p><b>Frame</b> has 22 frames drawn at print resolution: borders and mats, shapes (rounded, circle, cameo, arch, heart, scalloped), camera styles (35mm film, viewfinder, cinema bars, date stamp) and decorative ones (gold, art deco, filigree, neon, stitched, confetti).</p>
+          <p><b>Look</b> has 50 looks in four groups: Colour, Black &amp; white, Bright white and Snapseed. The Snapseed group recreates edits its users know, such as Portrait, HDR Scape, Drama, Glamour Glow, Tonal Contrast, Structure, Retrolux, Grainy Film, Vintage, Grunge, Lens Blur and Noir.</p></details>
+
+        <details><summary>Can I use photos I already have?</summary>
+          <p>Yes. Press the picture button next to the shutter and choose photos from your device. They become cards in the film roll, with or without a camera.</p></details>
+
+        <details><summary>Where are my photos saved?</summary>
+          <p>In this browser, on this device. Nothing is uploaded to us. The film roll keeps every card until you delete it, and <b>Download all</b> saves them as a ZIP of full-resolution JPEGs. The <a href="#privacy" data-doc="privacy">privacy policy</a> has the details.</p></details>
+
+        <details><summary>How does automatic printing work?</summary>
+          <p>Selfie Studio tries these in order and uses the first one that works:</p>
+          <p><b>1. Wi-Fi, USB or paired printers, through the desktop app.</b> Run Selfie Studio on a computer on the same Wi-Fi as the printer. It finds AirPrint, Mopria and other IPP printers, and also uses any printer the computer already has set up. Each print goes out as JPEG, PDF, PWG raster or Apple raster (URF), whichever the printer accepts. A card made while no printer is on prints as soon as one appears.</p>
+          <p><b>2. Bluetooth printers, from the website.</b> In Chrome or Edge on a computer or Android, open the printer button and choose <b>Connect Bluetooth printer</b>. This works with most pocket and thermal photo printers (ESC/POS).</p>
+          <p><b>3. The print dialog.</b> On a computer, the website opens the print dialog after each card. Choose 4×6 photo paper, borderless, 100% scale. Start Chrome with <code>--kiosk-printing</code> to skip the dialog and print to the default printer. On a phone or tablet, <b>Print</b> opens the share sheet, where you can pick Print or your printer's app.</p></details>
+
+        <details><summary>How do I install the desktop app?</summary>
+          <p>Download the project from <a href="https://github.com/storitellah/selfiebooth" target="_blank" rel="noopener">GitHub</a> (Code → Download ZIP) and unzip it. Install <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js LTS</a> once, then double-click <code>Start Selfie Studio (Mac).command</code> or <code>Start Selfie Studio (Windows).bat</code>. The booth opens at <code>http://localhost:8080</code>. The printer dialog also has a one-line install command you can copy.</p></details>
+
+        <details><summary>How do I connect a Canon SELPHY?</summary>
+          <p>On the SELPHY, open <b>Wi-Fi settings → Connection method → Via Wi-Fi network</b> and join the same Wi-Fi as your computer. Load postcard paper and an ink cassette, start the desktop app, open the printer button and press <b>Test print</b>. Cards are laid out on the SELPHY's 100×148 mm postcard paper.</p>
+          <p>If the SELPHY doesn't appear, find its IP address under <b>Wi-Fi settings → Confirm settings</b>, type it into the printer dialog (for example <code>192.168.1.40</code>), press <b>Check</b>, then <b>Use this printer</b>. On a Mac, allow your terminal under <b>System Settings → Privacy &amp; Security → Local Network</b>.</p></details>
+
+        <details><summary>What paper do I need?</summary>
+          <p>Standard 4×6 inch (10×15 cm) photo paper. Strip layouts print two identical 2×6 strips per sheet; cut down the middle at the small marks. The 4×6 card layouts fill the sheet.</p></details>
+
+        <details><summary>Does it work on iPhone and iPad?</summary>
+          <p>Yes, in Safari on iOS and iPadOS 15 or newer. For an event, add it to the home screen (Share → Add to Home Screen) and turn on Guided Access to keep guests in the booth. Safari doesn't support Web Bluetooth, so use the desktop app or the share sheet to print.</p></details>
+
+        <details><summary>Why can't it see my camera?</summary>
+          <p>Allow camera access when your browser asks. If you said no, tap the camera or lock icon in the address bar and allow it. The camera needs a secure (https) page, and no other app can be using it.</p></details>
+
+        <details id="faq-pro-camera"><summary>Can I use a professional camera?</summary>
+          <p>Yes. Connect a DSLR or mirrorless camera through an HDMI capture card (such as Elgato Cam Link) or over USB-C in webcam mode (most Canon, Sony, Nikon, Fujifilm and Panasonic models). Turn off the camera's on-screen display and auto power-off, then choose it under <b>Setup → Camera</b>. The booth then shows a cue to look at the lens instead of the screen.</p></details>
+
+        <details><summary>Who made this?</summary>
+          <p>Storitellah. Say hi on Instagram at <a href="https://instagram.com/storitellah" target="_blank" rel="noopener">@storitellah</a> or visit <a href="https://storitellah.com" target="_blank" rel="noopener">storitellah.com</a>. The code is on <a href="https://github.com/storitellah/selfiebooth" target="_blank" rel="noopener">GitHub</a>.</p></details>
+      </div>
+      <p class="doc-foot"><a href="#privacy" data-doc="privacy">Privacy policy</a><a href="#support" data-support>Support the project</a></p>
+    </dialog>
+
+    <!-- Privacy -->
+    <dialog id="privacyDialog" class="sheet-dialog doc-dialog" aria-labelledby="privacyTitle">
+      <div class="dialog-head"><h2 id="privacyTitle">Privacy policy</h2><button class="icon-btn" type="button" data-close aria-label="Close"><svg><use href="#i-close" /></svg></button></div>
+      <div class="doc-body">
+        <p class="updated">Last updated: 27 December 2026</p>
+        <p>Your photos stay on your device. Selfie Studio has no accounts, ads or tracking, and Storitellah never receives or stores your pictures.</p>
+
+        <h3>Who we are</h3>
+        <p>Selfie Studio is a free photo booth made by Storitellah (<a href="https://storitellah.com" target="_blank" rel="noopener">storitellah.com</a>). For privacy questions, message <a href="https://instagram.com/storitellah" target="_blank" rel="noopener">@storitellah</a> on Instagram or write through the website.</p>
+
+        <h3>Your camera</h3>
+        <p>Selfie Studio asks for camera access when you start the camera. The feed is shown and processed in your browser, on your device; it isn't recorded, streamed or sent anywhere. The camera stops when you close the page, and you can withdraw permission in your browser settings at any time.</p>
+
+        <h3>Your photos</h3>
+        <ul>
+          <li>Photos, looks, stickers and cards are made in your browser, on your device. We don't upload them and can't see them.</li>
+          <li>The film roll is saved in your browser's own storage (IndexedDB) on this device so it's there next time. Only this browser can read it. Delete a card, clear the roll, or clear the site's data in your browser to remove it.</li>
+          <li>Photos leave your device only when you choose to <b>share</b>, <b>save</b> or <b>print</b> them.</li>
+        </ul>
+
+        <h3>Sharing, saving and printing</h3>
+        <ul>
+          <li><b>Share</b> hands the photo to your device's share sheet (WhatsApp, AirDrop, Messages and so on). Those apps' own privacy policies apply from there.</li>
+          <li><b>Save</b> downloads the image to your device.</li>
+          <li><b>Print</b> sends the 4×6 sheet from your browser to the Selfie Studio desktop app on your own network, which passes it to your printer over Wi-Fi, Bluetooth or USB. A Bluetooth printer connected from the website gets the print straight from your browser. Without either, printing uses your device's print dialog or share sheet.</li>
+        </ul>
+
+        <h3>What's stored on your device</h3>
+        <p>Two things, both in this browser: the film roll, and your settings (the booth's style, plus device settings such as camera, countdown and printing). Nothing is sent to us. Downloads are files you save yourself.</p>
+
+        <h3>What we don't collect</h3>
+        <p>We don't ask for your name, email or phone number, and we don't use cookies for tracking, analytics, advertising or social media pixels.</p>
+
+        <h3>Services that run the site</h3>
+        <ul>
+          <li><b>Hosting:</b> Cloudflare serves the website and, like any web host, processes basic technical information such as your IP address and browser type to deliver the page and block abuse. See the <a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">Cloudflare privacy policy</a>.</li>
+          <li><b>Fonts:</b> fonts load from Google Fonts, which receives your IP address when it sends them. See the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google privacy policy</a>.</li>
+          <li><b>Support links:</b> Patreon, Ko-fi, M-Pesa and Instagram are contacted only if you follow those links. Their own policies apply.</li>
+        </ul>
+
+        <h3>Children</h3>
+        <p>Selfie Studio collects no personal information from anyone, children included. We suggest a parent or guardian helps younger children share or print photos.</p>
+
+        <h3>Changes</h3>
+        <p>If this policy changes, we'll update it here and change the date at the top.</p>
+      </div>
+      <p class="doc-foot"><a href="#faq" data-doc="faq">FAQ</a><a href="#support" data-support>Support the project</a></p>
+    </dialog>
 
     <!-- Support -->
     <dialog id="supportDialog" class="sheet-dialog small" aria-labelledby="supportTitle">
