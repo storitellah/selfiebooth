@@ -22,3 +22,5 @@
 - Figma connector now connected (owner chose "Use Figma"). One plan: Starter team, owner has a View seat (admin role).
   Starter limits (3 design files per team, a View seat may restrict editing) to be checked when Phase 2 creates the file.
 - Phase 1 gate: 3 concepts delivered (compare-*.jpg, concepts/index.html). Paper colours are 12 in layout.js, not 13 (brief error). Awaiting owner pick.
+- Phase 1: owner picked Concept B (Ink & wash). Direction copied to 02-design-direction.md.
+- Phase 2: Figma file created in owner's Starter team: https://www.figma.com/design/B6daL1hugzWZ3JJTYB1xmp (write access confirmed despite View seat). 03-ux-flows.md written.
